@@ -879,7 +879,128 @@ def add_polygon(bm, points, tol=TOL):
 
 
 def add_segment(bm, a, b, tol=TOL):
-    """Add an edge. An edge that crosses a face from border to border splits it."""
+    """Draw a line, as SketchUp does.
+
+    A line that lands on or crosses another splits it, one that crosses a face from border to border
+    splits the face, and lines that close a flat loop make a face.
+    """
+    pa = Vector(a)
+    pb = Vector(b)
+    if (pb - pa).length <= tol:
+        return None
+    for point in (pa, pb):
+        _split_edges_at(bm, point, tol)
+    # Break the new line where it crosses lines already there.
+    stops = [0.0, 1.0]
+    for edge in list(bm.edges):
+        hit = _cross(pa, pb, edge.verts[0].co, edge.verts[1].co, tol)
+        if hit is not None:
+            fac, point = hit
+            _split_edges_at(bm, point, tol)
+            stops.append(fac)
+    for vert in bm.verts:
+        along = pb - pa
+        fac = (vert.co - pa).dot(along) / along.length_squared
+        if 1e-6 < fac < 1.0 - 1e-6 and (pa + along * fac - vert.co).length <= tol:
+            stops.append(fac)
+    stops.sort()
+    edge = None
+    points = [pa.lerp(pb, fac) for fac in stops]
+    for start, end in zip(points, points[1:]):
+        if (end - start).length > tol:
+            edge = _add_piece(bm, start, end, tol)
+            if edge is not None and edge.is_valid:
+                _faces_from_loops(bm, edge, tol)
+    return edge if edge is not None and edge.is_valid else None
+
+
+def _cross(pa, pb, c, d, tol):
+    """Where segment ab crosses the inside of segment cd: (how far along ab, point), or None."""
+    r, s = pb - pa, d - c
+    normal = r.cross(s)
+    size = normal.length_squared
+    if size < 1e-12 or abs((c - pa).dot(normal)) / normal.length > tol:
+        return None
+    fac = (c - pa).cross(s).dot(normal) / size
+    other = (c - pa).cross(r).dot(normal) / size
+    if not (-1e-6 < fac < 1.0 + 1e-6 and 1e-6 < other < 1.0 - 1e-6):
+        return None
+    return min(max(fac, 0.0), 1.0), pa + r * fac
+
+
+def _split_edges_at(bm, point, tol):
+    """Give every edge passing through a point a vertex there."""
+    for edge in list(bm.edges):
+        a, b = edge.verts[0].co, edge.verts[1].co
+        along = b - a
+        length = along.length_squared
+        if length < 1e-12:
+            continue
+        fac = (point - a).dot(along) / length
+        if 1e-6 < fac < 1.0 - 1e-6 and (a + along * fac - point).length <= tol:
+            _split_edge_at(bm, edge, point, tol)
+    _ensure(bm)
+
+
+def _loop_back(edge, normal, tol):
+    """The shortest way round from one end of an edge to the other, in the plane of this normal."""
+    start, goal = edge.verts[1], edge.verts[0]
+    origin = goal.co
+    came = {start: None}
+    queue = [start]
+    for vert in queue:
+        for link in vert.link_edges:
+            if link == edge or len(link.link_faces) >= 2:
+                continue
+            other = link.other_vert(vert)
+            if other in came or abs((other.co - origin).dot(normal)) > tol * 10:
+                continue
+            came[other] = vert
+            if other == goal:
+                path = [other]
+                while came[path[-1]] is not None:
+                    path.append(came[path[-1]])
+                return path
+            queue.append(other)
+    return None
+
+
+def _faces_from_loops(bm, edge, tol):
+    """Make the face, or the two faces, that a new edge closes."""
+    if edge.link_faces:
+        return
+    a, b = edge.verts
+    along = (b.co - a.co).normalized()
+    normals = []
+    for vert in (a, b):
+        for link in vert.link_edges:
+            if link == edge:
+                continue
+            normal = along.cross((link.other_vert(vert).co - vert.co).normalized())
+            if normal.length > 1e-4:
+                normal.normalize()
+                if not any(abs(normal.dot(seen)) > 0.999 for seen in normals):
+                    normals.append(normal)
+    for normal in normals:
+        if not edge.is_valid:
+            return
+        path = _loop_back(edge, normal, tol)
+        if path is None or len(path) < 3 or bm.faces.get(path) is not None:
+            continue
+        points = [vert.co.copy() for vert in path]
+        if find_host_face(bm, points, tol) is not None:
+            add_polygon(bm, points, tol)
+        else:
+            face = bm.faces.new(path)
+            face.normal_update()
+            # A face lying on the ground looks down, so that pulling it up makes a solid.
+            if face.normal.z < -0.999 and all(abs(point.z) < tol for point in points):
+                face.normal_flip()
+        _ensure(bm)
+
+
+def _add_piece(bm, a, b, tol):
+    """One stretch of a line that nothing crosses."""
     pa = Vector(a)
     pb = Vector(b)
     if (pb - pa).length <= tol:
@@ -1382,6 +1503,18 @@ def _push_surface(bm, parts, delta):
     return parts[0]
 
 
+def _slides(face, normal):
+    """Whether every side next to a face runs along the push, so the face can simply move."""
+    for edge in face.edges:
+        others = [other for other in edge.link_faces if other != face]
+        if len(others) != 1:
+            return False
+        others[0].normal_update()
+        if abs(others[0].normal.dot(normal)) > 1e-4:
+            return False
+    return True
+
+
 def push_pull(bm, face, distance, copy=False):
     """Extrude a face into a solid, or push into a shell to chop a pocket/opening."""
     if face is None or not face.is_valid or abs(distance) < 1e-9:
@@ -1396,7 +1529,7 @@ def push_pull(bm, face, distance, copy=False):
     delta = normal * distance
     working = face
     parts = surface(face)
-    if len(parts) > 1 and not copy:
+    if not copy and (len(parts) > 1 or _slides(face, normal)):
         return _push_surface(bm, parts, delta)
     if copy:
         # SketchUp Ctrl+Push/Pull leaves the original face and extrudes a copy.
@@ -1699,41 +1832,45 @@ def _offset_poly_2d(pts, dist):
     return out
 
 
-def offset_face(bm, face, distance):
-    """Offset every edge of a face (SketchUp Offset). Positive = inset."""
-    if face is None or not face.is_valid or abs(distance) < 1e-9:
-        return None
-    normal = face.normal.copy()
+def offset_outline(face, distance):
+    """The corners of a face's outline moved in (positive) or out, in the face's own order."""
+    if face is None or not face.is_valid or abs(distance) < 1e-9 or len(face.verts) < 3:
+        return []
+    face.normal_update()
     origin, u, v, pts2d = _face_frame(face)
-    verts = [loop.vert for loop in face.loops]
-    count = len(verts)
-    if count < 3:
-        return None
-    # Match winding used by the offset helper.
     poly = list(pts2d)
-    order = list(range(count))
+    order = list(range(len(poly)))
     if _signed_area(poly) < 0.0:
         poly.reverse()
         order.reverse()
-    inset = _offset_poly_2d(poly, distance)
-    if inset is None:
+    moved = _offset_poly_2d(poly, distance)
+    if moved is None:
+        return []
+    points = [None] * len(order)
+    for i, index in enumerate(order):
+        points[index] = origin + u * moved[i][0] + v * moved[i][1]
+    return points
+
+
+def offset_face(bm, face, distance):
+    """Offset every edge of a face (SketchUp Offset). Positive = inset, negative = a band around it."""
+    points = offset_outline(face, distance)
+    if not points:
         return None
-    # Map inset points back to original loop order.
-    ordered_inset = [None] * count
-    for i, idx in enumerate(order):
-        ordered_inset[idx] = inset[i]
-    inner_verts = []
+    normal = face.normal.copy()
+    verts = [loop.vert for loop in face.loops]
+    count = len(verts)
+    made = [bm.verts.new(point) for point in points]
+    if distance > 0:
+        bm.faces.remove(face)
     for i in range(count):
-        p = ordered_inset[i]
-        inner_verts.append(bm.verts.new(origin + u * p[0] + v * p[1]))
-    bm.faces.remove(face)
-    for i in range(count):
-        a = verts[i]
-        b = verts[(i + 1) % count]
-        c = inner_verts[(i + 1) % count]
-        d = inner_verts[i]
-        _new_face(bm, (a, b, c, d), normal)
-    inner = _new_face(bm, inner_verts, normal)
+        j = (i + 1) % count
+        ring = (verts[i], verts[j], made[j], made[i]) if distance > 0 else (made[i], made[j], verts[j], verts[i])
+        _new_face(bm, ring, normal)
+    if distance > 0:
+        inner = _new_face(bm, made, normal)
+    else:
+        inner = face
     _ensure(bm)
     _select_only_face(bm, inner)
     return inner
@@ -1743,7 +1880,16 @@ def erase_edges(bm, edges):
     valid = [edge for edge in edges if edge is not None and edge.is_valid]
     if not valid:
         return
-    bmesh.ops.dissolve_edges(bm, edges=valid, use_verts=True, use_face_split=False)
+    for edge in valid:
+        if not edge.is_valid:
+            continue
+        faces = list(edge.link_faces)
+        flat = len(faces) == 2 and all(face.normal_update() is None for face in faces) and abs(
+            faces[0].normal.dot(faces[1].normal)) > 0.9999
+        if flat:
+            bmesh.ops.dissolve_edges(bm, edges=[edge], use_verts=True, use_face_split=False)
+        else:
+            bmesh.ops.delete(bm, geom=[edge], context="EDGES")
     _ensure(bm)
 
 

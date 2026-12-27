@@ -153,6 +153,8 @@ def parse_length(text, default_unit: str = "m") -> float:
         raise ValueError("empty")
     # Allow comma as decimal separator (EU).
     raw = raw.replace(",", ".")
+    if raw.startswith((".", "-.")):
+        raw = raw.replace(".", "0.", 1)
     default = normalize_unit(default_unit)
 
     match = _FEET_INCHES.match(raw)

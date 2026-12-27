@@ -1254,6 +1254,12 @@ def _startup_scene():
     units_mod.set_unit(scene, scene.get(units_mod.PROP_LENGTH_UNIT, "m") or "m")
 
     inputs = context.preferences.inputs
+    # Zoom to where the cursor is, orbit about what is under it, and keep perspective after standard views.
+    for name in ("use_zoom_to_mouse", "use_mouse_depth_navigate"):
+        if hasattr(inputs, name):
+            setattr(inputs, name, True)
+    if hasattr(inputs, "use_auto_perspective"):
+        inputs.use_auto_perspective = False
     if hasattr(inputs, "view_rotate_method"):
         try:
             inputs.view_rotate_method = "TURNTABLE"

@@ -217,6 +217,27 @@ def axis_label(axis):
     }.get(axis, "")
 
 
+def visible(context, mat, tree, point):
+    """Whether a point (model space) is in view rather than behind a face."""
+    screen = _screen(context, point, mat)
+    if screen is None:
+        return False
+    if tree is None:
+        return True
+    origin, direction = _ray_local(context, screen, mat)
+    hit, _normal, _index, distance = tree.ray_cast(origin, direction, 10000.0)
+    return hit is None or distance >= (Vector(point) - origin).dot(direction) - 2e-3
+
+
+def first_visible(context, mat, tree, dist, limit, point_of):
+    """The index of the nearest thing on screen, within ``limit`` pixels, that can be seen."""
+    close = np.flatnonzero(dist <= limit)
+    for i in close[np.argsort(dist[close])][:12]:
+        if visible(context, mat, tree, point_of(i)):
+            return int(i)
+    return None
+
+
 def infer(
     context,
     bm,
@@ -225,8 +246,12 @@ def infer(
     parallel=None,
     anchor=None,
     plane: WorkingPlane | None = None,
+    off_plane=False,
 ):
-    """Resolve cursor → Snap with optional working-plane preference."""
+    """Resolve cursor → Snap with optional working-plane preference.
+
+    ``off_plane`` lets the next point leave the plane along an axis, as a line or a move may.
+    """
     mat = _edit_matrix(context)
     origin, direction = _ray(context, mouse)
     origin_l, direction_l = _ray_local(context, mouse, mat)
@@ -243,7 +268,8 @@ def infer(
     pointer = (mouse_v.x, mouse_v.y)
 
     dist = mesh_cache.distances(screen, pointer)
-    i = mesh_cache.nearest(dist, VERTEX_PX)
+    tree = mesh.tree() if len(bm.faces) else None
+    i = first_visible(context, mat, tree, dist, VERTEX_PX, lambda j: Vector(points[j]))
     if i is not None:
         candidates.append((dist[i], 0, Snap(Vector(points[i]), "vertex", active_plane.normal)))
 
@@ -252,7 +278,7 @@ def infer(
         middle = (first + second) / 2.0
         dist = mesh_cache.distances(mesh_cache.project(context, mat, middle), pointer)
         dist[~mesh.shown()] = np.inf
-        i = mesh_cache.nearest(dist, VERTEX_PX)
+        i = first_visible(context, mat, tree, dist, VERTEX_PX, lambda j: Vector(middle[j]))
         if i is not None:
             tangent = Vector(second[i]) - Vector(first[i])
             candidates.append((dist[i], 1, Snap(Vector(middle[i]), "midpoint", active_plane.normal, tangent)))
@@ -260,10 +286,34 @@ def infer(
         usable &= (t >= 0.0) & (t <= 1.0) & mesh.shown()
         dist = np.full(len(edges), np.inf)
         dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[usable, None], pointer)
-        i = mesh_cache.nearest(dist, EDGE_PX)
+        i = first_visible(context, mat, tree, dist, EDGE_PX,
+                          lambda j: Vector(first[j]).lerp(Vector(second[j]), float(t[j])))
         if i is not None:
             a_co, b_co = Vector(first[i]), Vector(second[i])
             candidates.append((dist[i], 2, Snap(a_co.lerp(b_co, t[i]), "edge", active_plane.normal, b_co - a_co)))
+
+    start = _screen(context, Vector((0.0, 0.0, 0.0)), mat)
+    if start is not None and (start - mouse_v).length <= VERTEX_PX:
+        candidates.append(((start - mouse_v).length, 0, Snap(
+            Vector((0.0, 0.0, 0.0)), "vertex", active_plane.normal, label="Origin")))
+
+    # The red, green or blue line from the last point, when the cursor runs along it.
+    if anchor is not None and axis is None:
+        from mathutils.geometry import intersect_line_line
+
+        for name, unit in (("X", Vector((1, 0, 0))), ("Y", Vector((0, 1, 0))), ("Z", Vector((0, 0, 1)))):
+            if plane is not None and not off_plane and abs(unit.dot(plane.normal)) > 1e-3:
+                continue
+            hits = intersect_line_line(anchor, anchor + unit, origin_l, origin_l + direction_l)
+            if not hits:
+                continue
+            on_axis = hits[0]
+            place = _screen(context, on_axis, mat)
+            if place is None or (on_axis - anchor).length < 1e-4 or (place - mouse_v).length > ALIGN_PX:
+                continue
+            candidates.append(((place - mouse_v).length, 3, Snap(
+                on_axis, "axis", active_plane.normal, unit,
+                label=axis_label(name), guides=[[Vector(anchor), on_axis]])))
 
     # From-point / square / alignment when an anchor exists
     if anchor is not None and len(points):
@@ -346,7 +396,8 @@ def infer(
         best.guides = guides
 
     # Draw-on-face: free points stay on the locked plane. A real corner, midpoint or edge stays where it is.
-    if plane is not None and best.kind not in {"vertex", "midpoint", "edge"}:
+    free = off_plane and best.kind == "axis"
+    if plane is not None and not free and best.kind not in {"vertex", "midpoint", "edge"}:
         n = plane.normal
         best.co = best.co - n * (best.co - plane.origin).dot(n)
         best.plane = plane

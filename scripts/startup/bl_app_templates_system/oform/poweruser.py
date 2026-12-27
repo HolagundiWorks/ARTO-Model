@@ -75,6 +75,39 @@ def parse_array_token(buf):
     return count, mode
 
 
+def _mesh_array(context, delta, count, mode):
+    """Repeat a copy of faces and lines. Typing another count replaces the last one."""
+    import bmesh
+
+    obj = context.edit_object
+    bm = bmesh.from_edit_mesh(obj.data)
+    tag = bm.verts.layers.int.get("oform_array") or bm.verts.layers.int.new("oform_array")
+    old = [vert for vert in bm.verts if vert[tag] == 1]
+    if old:
+        bmesh.ops.delete(bm, geom=old, context="VERTS")
+    first = [vert for vert in bm.verts if vert[tag] == 2]
+    if not first:
+        first = [vert for vert in bm.verts if vert.select]
+        for vert in first:
+            vert[tag] = 2
+    if not first:
+        return False, "Make a Ctrl-Move copy first, then type e.g. 5x or 3/"
+    chosen = set(first)
+    source = [elem for elem in (*first, *bm.edges, *bm.faces)
+              if isinstance(elem, bmesh.types.BMVert) or all(vert in chosen for vert in elem.verts)]
+    steps = ([delta * (k - 1) for k in range(2, count + 1)] if mode == "external"
+             else [delta * (k / count - 1.0) for k in range(1, count)])
+    for offset in steps:
+        made = bmesh.ops.duplicate(bm, geom=source)["geom"]
+        for elem in made:
+            if isinstance(elem, bmesh.types.BMVert):
+                elem.co += offset
+                elem[tag] = 1
+    bm.normal_update()
+    bmesh.update_edit_mesh(obj.data)
+    return True, "Array: {} copies".format(count)
+
+
 def apply_move_array(context, count, mode):
     """Instantiate remaining copies after the first Ctrl-Move copy.
 
@@ -92,6 +125,8 @@ def apply_move_array(context, count, mode):
         return False, "Array spacing is zero"
 
     entity = state.get("entity")
+    if entity is None:
+        return _mesh_array(context, delta, count, mode)
     src_name = entity if isinstance(entity, str) else getattr(entity, "name", None)
     src = context.scene.objects.get(src_name) if src_name else None
     if src is None:

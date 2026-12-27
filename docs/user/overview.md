@@ -82,8 +82,18 @@ Defaults follow [SketchUp’s keyboard shortcuts](https://help.sketchup.com/en/d
 - **Click** takes a corner or edge when the pointer is near one, otherwise the face. A group or component is taken whole.
 - **Double-click** takes the face and its edges.
 - **Triple-click** takes everything connected.
-- Shift or Ctrl adds to the selection; drag for a window or crossing selection; Delete erases it.
-- Snap labels (Endpoint, Midpoint, On Edge, On Face) show while selecting and drawing.
+- **Shift** or Ctrl adds to the selection, and Shift+click on something selected removes it.
+- **Drag** a box: left to right takes what is wholly inside it, right to left (dashed) takes what it touches.
+- Delete erases the selection.
+- Snap labels (Origin, Endpoint, Midpoint, On Edge, On Face, On Red / Green / Blue Axis) show while selecting and
+  drawing. Corners and edges hidden behind a face are not picked.
+
+**Mouse** — Click, move and click, or press, drag and let go: both work in the drawing and editing tools. Move, Rotate
+and Scale show the result while the cursor moves. The wheel zooms towards the cursor and orbit turns about what is
+under it.
+
+**Drawing** — Lines that close a loop make a face, and the run of lines ends there. A line ending on an edge, or
+crossing one, splits it, so a line across a face divides it.
 
 **Solids** — Select two closed solids and use **Tools → Solid Tools**: Trim, Union, Subtract, Intersect, Outer Shell
 and Inspect. A Boolean that fails leaves both solids as they were.
@@ -91,20 +101,22 @@ and Inspect. A Boolean that fails leaves both solids as they were.
 **Modifiers (SketchUp-style)**
 
 - Move / Push/Pull: **Ctrl** copies  
-- Eraser: **Ctrl** softens edges, **Shift** hides edges  
+- Eraser: hold and drag across edges; **Ctrl** softens edges, **Shift** hides edges. Erasing an edge between two faces in
+  one plane joins them; erasing any other edge removes its faces  
 - Tape Measure: **Ctrl** on the second click creates a construction guide  
 - Protractor: **Ctrl** on the third click creates guide lines  
 - Polygon: type `8s` then Enter to set side count before picking the radius  
 
-Arrow keys during a tool lock axes: Right = X (red), Left = Y (green), Up = Z (blue), Down = parallel to the inferred edge. Hold **Shift** to lock the current inference. Type a length and press Enter. Rectangle accepts `width, depth`. Circle accepts a segment count such as `24s`, then a radius.
+Arrow keys during a tool lock axes: Right = X (red), Left = Y (green), Up = Z (blue), Down = parallel to the inferred edge. Hold **Shift** to lock the current inference. Type a length and press Enter; after Line, Move or Push/Pull you can type again to change it. Rectangle accepts `width, depth`. Circle accepts a segment count such as `24s`, then a radius.
 
 **Units** — **Window → Units** sets the model unit for bare numbers and VCB display (`m`, `mm`, `cm`, `ft`, `in`). Typed lengths always accept mixed units: `10'` (feet), `6"` (inches), `5'6"` (feet+inches), `100mm`, `30cm`, `2.5m`. Geometry is stored in metres internally.
 
-**Copy arrays (SketchUp power workflow)** — Move or Rotate, tap **Ctrl** to copy, place the first copy, then type `5x` (external) or `3/` (internal) and Enter. You can retype another count before switching tools.
+**Copy arrays (SketchUp power workflow)** — Move or Rotate, tap **Ctrl** to copy, place the first copy, then type `5x` (external) or `3/` (internal) and Enter. You can retype another count before switching tools. This works for groups and for faces and lines.
 
 **Push/Pull** — **Double-click** a face to repeat the last extrusion distance. Extruding a lone face builds a closed solid (bottom + sides + top). Pushing a face drawn on another face into a solid chops a pocket; push through the thickness to punch an opening.
 
-**Offset** — Offsets every edge of the face evenly (inset).
+**Offset** — Click a face, then move inside or outside it: every edge is offset by the distance from the nearest one.
+Click or type the distance.
 
 **More keys** — `U` / `Shift+U` unhide last / all · `Ctrl+H` hide · `Ctrl+Shift+H` hide the rest of the model · `Y`
 reverse faces · `Ctrl+Shift+G` delete guides · `Ctrl+Shift+X` face style · `W` zoom window · `[` previous view.

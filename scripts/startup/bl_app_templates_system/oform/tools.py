@@ -285,8 +285,41 @@ def _draw_dyn_input():
     blf.draw(font_id, display[:64])
 
 
+_box_rect = None
+
+
+def set_box(rect):
+    global _box_rect
+    _box_rect = rect
+    _tag_preview_redraw()
+
+
+def _draw_box():
+    """Solid when dragged left to right (inside only), dashed when right to left (touching)."""
+    if _box_rect is None:
+        return
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    (ax, ay), (bx, by) = _box_rect
+    corners = ((ax, ay), (bx, ay), (bx, by), (ax, by), (ax, ay))
+    points = []
+    for start, end in zip(corners, corners[1:]):
+        if bx >= ax:
+            points += [start, end]
+            continue
+        length = max(abs(end[0] - start[0]), abs(end[1] - start[1]))
+        for step in range(0, int(length), 10):
+            for t in (step / length, min(step + 5, length) / length):
+                points.append((start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t))
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    shader.uniform_float("color", (0.15, 0.25, 0.75, 1.0))
+    batch_for_shader(shader, "LINES", {"pos": points}).draw(shader)
+
+
 def _draw_snap_label():
-    """POST_PIXEL: cursor dimension field, then the snap tip."""
+    """POST_PIXEL: selection box, cursor dimension field, then the snap tip."""
+    _draw_box()
     _draw_dyn_input()
     if not preview_label:
         return
@@ -560,6 +593,13 @@ class _Tool:
             except RuntimeError:
                 pass
             return {"RUNNING_MODAL"}
+        # What is typed in the measurement box: digits, units (' " mm m cm ft in), array suffixes x * /,
+        # segments s. Once a number is started, letters belong to it and do not switch tools.
+        if (event.value == "PRESS" and event.unicode and not event.ctrl and not event.alt
+                and event.unicode in units.VCB_CHARS and (self._buf or event.unicode in "0123456789.-")):
+            self._buf += event.unicode
+            _measure(context, self._buf, typed=True)
+            return {"RUNNING_MODAL"}
         if event.value == "PRESS" and not event.ctrl and not event.alt:
             if event.shift:
                 name = SHIFT_TOOL_KEYS.get(event.type)
@@ -640,11 +680,6 @@ class _Tool:
                         self._axis = "Z"
                     _status(context, "Inference locked · " + inference.axis_label(self._axis))
                     return {"RUNNING_MODAL"}
-        # VCB: digits, units (' " mm m cm ft in), array suffixes x * /, segments s.
-        if event.value == "PRESS" and event.unicode and event.unicode in units.VCB_CHARS:
-            self._buf += event.unicode
-            _measure(context, self._buf, typed=True)
-            return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type in {"RET", "NUMPAD_ENTER"}:
             token = poweruser.parse_array_token(self._buf)
             if token is not None:
@@ -829,6 +864,9 @@ class OFORM_OT_push_pull(Operator):
             self.report({"ERROR"}, "Push/Pull failed: " + str(exc))
             _status(context, "Push/Pull failed")
             return {"CANCELLED"}
+        # Leave the moved face selected, so a typed distance acts on it.
+        if isinstance(result, bmesh.types.BMFace) and result.is_valid:
+            geom._select_only_face(bm, result)
         _commit(_obj)
         if result is None and abs(self.distance) > 1e-9:
             self.report({"WARNING"}, "Push/Pull could not modify that face")
@@ -1094,6 +1132,10 @@ class OFORM_OT_move(Operator):
             return {"FINISHED"}
         _obj, bm = _edit(context)
         if self.copy:
+            tag = bm.verts.layers.int.get("oform_array")
+            if tag is not None:
+                for vert in bm.verts:
+                    vert[tag] = 0
             geom.duplicate_selected(bm)
             poweruser.remember_array(
                 "move",
@@ -1726,7 +1768,7 @@ class OFORM_OT_zoom_window(Operator):
 # ---------------------------------------------------------------------------
 
 
-def _snap(context, bm, event, axis, parallel, anchor, plane=None, tool=None):
+def _snap(context, bm, event, axis, parallel, anchor, plane=None, tool=None, off_plane=False):
     snap = inference.infer(
         context,
         bm,
@@ -1735,6 +1777,7 @@ def _snap(context, bm, event, axis, parallel, anchor, plane=None, tool=None):
         parallel=parallel,
         anchor=anchor,
         plane=plane,
+        off_plane=off_plane,
     )
     set_inference_feedback(snap)
     if tool is not None:
@@ -1750,6 +1793,22 @@ class OFORM_OT_tool_line(Operator, _Tool):
         self._segments = 0
         return self._start(context, "Click to set the first point")
 
+    def _draw(self, context, start, end):
+        """Draw one line. True when it closed a face, which ends the run of lines."""
+        before = len(_edit(context)[1].faces)
+        _do(bpy.ops.oform.line_add, a=start, b=end)
+        self._segments += 1
+        if len(_edit(context)[1].faces) <= before:
+            return False
+        self._points.clear()
+        self._plane = None
+        self._axis = None
+        set_preview([])
+        set_inference_feedback(None)
+        _measure(context, "")
+        _status(context, "Face made. Click to start another line")
+        return True
+
     def modal(self, context, event):
         handled = self._event(context, event)
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
@@ -1760,7 +1819,7 @@ class OFORM_OT_tool_line(Operator, _Tool):
         _obj, bm = _edit(context)
         anchor = self._points[-1] if self._points else None
         snap = _snap(
-            context, bm, event, self._axis, self._parallel, anchor, plane=self._plane
+            context, bm, event, self._axis, self._parallel, anchor, plane=self._plane, off_plane=True
         )
         if snap.tangent is not None:
             self._parallel = snap.tangent
@@ -1769,8 +1828,10 @@ class OFORM_OT_tool_line(Operator, _Tool):
             self._points.append(snap.co.copy())
             hint = snap.label + " · " if snap.label else ""
             if len(self._points) >= 2:
-                _do(bpy.ops.oform.line_add, a=self._points[-2], b=self._points[-1])
-                self._segments += 1
+                if (self._points[-1] - self._points[-2]).length < 1e-5:
+                    self._points.pop()
+                elif self._draw(context, self._points[-2], self._points[-1]):
+                    return {"RUNNING_MODAL"}
                 _status(context, hint + "Click the next point, or type a length")
             else:
                 _status(context, hint + "Click the next point, or type a length")
@@ -1784,9 +1845,10 @@ class OFORM_OT_tool_line(Operator, _Tool):
             if direction.length < 1e-8:
                 direction = Vector((1.0, 0.0, 0.0))
             end = self._points[-1] + direction.normalized() * length
-            _do(bpy.ops.oform.line_add, a=self._points[-1], b=end)
-            self._points.append(end)
             self._buf = ""
+            if self._draw(context, self._points[-1], end):
+                return {"RUNNING_MODAL"}
+            self._points.append(end)
             _measure(context, "")
             return {"RUNNING_MODAL"}
         if self._points:
@@ -2007,6 +2069,7 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
     def invoke(self, context, _event):
         self._face_index = -1
         self._origin = None
+        self._done = 0.0  # the distance just applied, which typing replaces
         self._direction = Vector((0.0, 0.0, 1.0))
         self._clicks = selection.ClickTracker()
         last = poweruser.last_push_pull()
@@ -2043,18 +2106,27 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
                 geom._select_only_face(bm, face)
                 _commit(obj)
                 bm.faces.ensure_lookup_table()
+                self._done = 0.0
+                self._press = Vector(_mouse(event))
                 self._face_index = face.index
                 self._origin = face.calc_center_median().copy()
                 self._direction = face.normal.copy()
                 _status(context, "Move to extrude, or type a distance. Ctrl copies the face")
             else:
                 distance = self._distance(context, event)
+                if (Vector(_mouse(event)) - self._press).length < 6.0:
+                    # A second click where the first was: repeat the last distance, or wait for a move.
+                    again = poweruser.last_push_pull()
+                    if self._clicks.register(_mouse(event)) < 2 or abs(again) < 1e-9:
+                        return {"RUNNING_MODAL"}
+                    distance = again
                 _do(
                     bpy.ops.oform.push_pull,
                     distance=distance,
                     face_index=self._face_index,
                     copy=event.ctrl,
                 )
+                self._done = distance
                 self._origin = None
                 self._face_index = -1
                 self._buf = ""
@@ -2073,11 +2145,23 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
                 face_index=self._face_index,
                 copy=event.ctrl,
             )
+            self._done = distance
             self._origin = None
             self._buf = ""
             set_preview([])
             _measure(context, "")
             _status(context, "Click a face · double-click repeats last")
+            return {"RUNNING_MODAL"}
+        if handled == {"APPLY"} and self._origin is None and self._done and self._buf.strip():
+            try:
+                distance = _parse_length(self._buf, context)
+            except ValueError:
+                return {"RUNNING_MODAL"}
+            _do(bpy.ops.oform.push_pull, distance=distance - self._done, face_index=-1, copy=False)
+            poweruser.set_last_push_pull(distance)
+            self._done = distance
+            self._buf = ""
+            _measure(context, _fmt_length(distance, context))
             return {"RUNNING_MODAL"}
         if self._origin is not None:
             distance = self._distance(context, event)
@@ -2138,6 +2222,7 @@ class OFORM_OT_tool_offset(Operator, _Tool):
     def invoke(self, context, _event):
         self._face_index = -1
         self._origin = None
+        self._side = 1.0
         return self._start(context, "Click a face to offset")
 
     def modal(self, context, event):
@@ -2145,40 +2230,75 @@ class OFORM_OT_tool_offset(Operator, _Tool):
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
         obj, bm = _edit(context)
-        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
-            if self._face_index < 0:
-                face = _face_under_mouse(context, bm, event)
-                if face is None:
-                    return {"RUNNING_MODAL"}
-                geom._select_only_face(bm, face)
-                _commit(obj)
-                bm.faces.ensure_lookup_table()
-                self._face_index = face.index
-                self._origin = face.calc_center_median().copy()
-                _status(context, "Move to set the offset, or type a distance")
-            else:
-                snap = _snap(context, bm, event, None, None, self._origin)
-                distance = (snap.co - self._origin).length
-                _do(bpy.ops.oform.offset, distance=distance, face_index=self._face_index)
-                self._face_index = -1
-                self._buf = ""
-                _measure(context, "")
-                _status(context, "Click a face to offset")
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED and self._origin is None:
+            face = _face_under_mouse(context, bm, event)
+            if face is None:
+                return {"RUNNING_MODAL"}
+            geom._select_only_face(bm, face)
+            _commit(obj)
+            bm.faces.ensure_lookup_table()
+            self._face_index = face.index
+            self._origin = face.calc_center_median().copy()
+            _status(context, "Move to set the offset, or type a distance")
             return {"RUNNING_MODAL"}
-        if handled == {"APPLY"} and self._face_index >= 0 and self._buf.strip():
+        if self._origin is None:
+            return {"RUNNING_MODAL"}
+        bm.faces.ensure_lookup_table()
+        if not 0 <= self._face_index < len(bm.faces):
+            self._origin = None
+            return {"RUNNING_MODAL"}
+        face = bm.faces[self._face_index]
+        distance = self._distance(context, event, face)
+        if abs(distance) > 1e-9:
+            self._side = 1.0 if distance > 0 else -1.0
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
+            return self._apply(context, distance)
+        if handled == {"APPLY"} and self._buf.strip():
             try:
-                distance = _parse_length(self._buf, context)
+                typed = _parse_length(self._buf, context)
             except ValueError:
                 return {"RUNNING_MODAL"}
-            _do(bpy.ops.oform.offset, distance=distance, face_index=self._face_index)
-            self._face_index = -1
-            self._buf = ""
-            _measure(context, "")
-            return {"RUNNING_MODAL"}
-        if self._origin is not None and self._face_index >= 0:
-            snap = _snap(context, bm, event, None, None, self._origin)
-            _measure(context, _fmt_length((snap.co - self._origin).length, context))
+            return self._apply(context, typed * self._side)
+        outline = geom.offset_outline(face, distance)
+        set_preview(outline + outline[:1] if outline else [])
+        _measure(context, _fmt_length(abs(distance), context))
         return {"RUNNING_MODAL"}
+
+    def _apply(self, context, distance):
+        if abs(distance) < 1e-6:
+            return {"RUNNING_MODAL"}
+        _do(bpy.ops.oform.offset, distance=distance, face_index=self._face_index)
+        self._face_index = -1
+        self._origin = None
+        self._buf = ""
+        set_preview([])
+        _measure(context, "")
+        _status(context, "Click a face to offset")
+        return {"RUNNING_MODAL"}
+
+    def _distance(self, context, event, face):
+        """From the cursor to the nearest side of the face: inward positive, outward negative."""
+        from bpy_extras import view3d_utils
+        from mathutils.geometry import intersect_line_plane, intersect_point_line
+
+        matrix = context.edit_object.matrix_world.inverted()
+        start = view3d_utils.region_2d_to_origin_3d(context.region, context.region_data, _mouse(event))
+        along = view3d_utils.region_2d_to_vector_3d(context.region, context.region_data, _mouse(event))
+        start, along = matrix @ start, (matrix.to_3x3() @ along).normalized()
+        face.normal_update()
+        hit = intersect_line_plane(start, start + along * 1000.0, face.verts[0].co, face.normal)
+        if hit is None:
+            return 0.0
+        nearest = None
+        for loop in face.loops:
+            a, b = loop.vert.co, loop.link_loop_next.vert.co
+            point, fac = intersect_point_line(hit, a, b)
+            point = a if fac < 0 else b if fac > 1 else point
+            gap = (hit - point).length
+            nearest = gap if nearest is None else min(nearest, gap)
+        outline = geom.offset_outline(face, 1e-4)
+        inside = geom._contains_points(face, [hit], 1e-5) if outline else True
+        return nearest if inside else -nearest
 
 
 class OFORM_OT_tool_eraser(Operator, _Tool):
@@ -2186,26 +2306,39 @@ class OFORM_OT_tool_eraser(Operator, _Tool):
     bl_label = "Eraser"
 
     def invoke(self, context, _event):
-        return self._start(context, "Click an edge to erase. Ctrl softens. Shift hides")
+        self._sweep = None  # where the held eraser was last
+        return self._start(context, "Click or drag across edges to erase. Ctrl softens. Shift hides")
 
     def modal(self, context, event):
         handled = self._event(context, event)
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
-        if event.type == "LEFTMOUSE" and event.value in {"PRESS", "CLICK", "DOUBLE_CLICK"}:
-            _obj, bm = _edit(context)
-            edge = _edge_under_mouse(context, bm, event)
-            if edge is not None:
-                bm.edges.ensure_lookup_table()
-                index = edge.index
-                if event.ctrl:
-                    _do(bpy.ops.oform.soften, edge_index=index, smooth=True)
-                elif event.shift:
-                    _do(bpy.ops.oform.hide_edges, edge_index=index, hide=True)
-                else:
-                    _do(bpy.ops.oform.erase, edge_index=index)
-            return {"RUNNING_MODAL"}
+        if event.type == "LEFTMOUSE" and event.value == "RELEASE":
+            self._sweep = None
+        elif event.type == "LEFTMOUSE" and event.value in _PRESSED:
+            self._sweep = Vector(_mouse(event))
+            self._erase(context, event, self._sweep)
+        elif event.type == "MOUSEMOVE" and self._sweep is not None:
+            here = Vector(_mouse(event))
+            steps = max(1, int((here - self._sweep).length / 6.0))
+            for step in range(1, steps + 1):
+                self._erase(context, event, self._sweep.lerp(here, step / steps))
+            self._sweep = here
         return {"RUNNING_MODAL"}
+
+    def _erase(self, context, event, at):
+        _obj, bm = _edit(context)
+        edge = _edge_under_mouse(context, bm, _FakeEvent((at.x, at.y)))
+        if edge is None:
+            return
+        bm.edges.index_update()
+        bm.edges.ensure_lookup_table()
+        if event.ctrl:
+            _do(bpy.ops.oform.soften, edge_index=edge.index, smooth=True)
+        elif event.shift:
+            _do(bpy.ops.oform.hide_edges, edge_index=edge.index, hide=True)
+        else:
+            _do(bpy.ops.oform.erase, edge_index=edge.index)
 
 
 class OFORM_OT_tool_paint(Operator, _Tool):
@@ -2365,10 +2498,12 @@ class OFORM_OT_tool_select(Operator, _Tool):
             return {"RUNNING_MODAL"}
         if event.type == "MOUSEMOVE" and self._box is not None:
             self._box = (self._box[0], _mouse(event), self._box[2])
+            set_box((self._box[0], self._box[1]))
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE" and self._box is not None:
             start, end, extend = self._box
             self._box = None
+            set_box(None)
             if (Vector(start) - Vector(end)).length < 4.0:
                 # SketchUp: apply immediately; double/triple upgrades the selection.
                 count = self._clicks.register(end)
@@ -2379,6 +2514,7 @@ class OFORM_OT_tool_select(Operator, _Tool):
                 obj, bm = _edit(context)
                 _box_select(context, bm, start, end, extend)
                 _commit(obj)
+                _box_groups(context, start, end, extend)
             return {"RUNNING_MODAL"}
         return {"RUNNING_MODAL"}
 
@@ -2389,6 +2525,7 @@ class OFORM_OT_tool_move(Operator, _Tool):
 
     def invoke(self, context, _event):
         self._copy = False
+        self._done = None  # the move just made, which typing replaces
         return self._start(
             context, "Click a base point · Ctrl toggles copy · then 5x / 3/ for arrays"
         )
@@ -2422,7 +2559,7 @@ class OFORM_OT_tool_move(Operator, _Tool):
             else:
                 _pick_select(context, bm, _mouse(event), False)
                 _commit(obj)
-        snap = _snap(context, bm, event, self._axis, self._parallel, self._anchor, tool=self)
+        snap = _snap(context, bm, event, self._axis, self._parallel, self._anchor, tool=self, off_plane=True)
         if snap.tangent is not None:
             self._parallel = snap.tangent
         do_copy = getattr(self, "_copy", False) or event.ctrl
@@ -2436,6 +2573,7 @@ class OFORM_OT_tool_move(Operator, _Tool):
             else:
                 delta = snap.co - self._anchor
                 _do(bpy.ops.oform.move, delta=delta, copy=do_copy)
+                self._done = None if do_copy else delta.copy()
                 self._anchor = None
                 self._buf = ""
                 set_preview([])
@@ -2459,14 +2597,28 @@ class OFORM_OT_tool_move(Operator, _Tool):
                 direction = Vector((1.0, 0.0, 0.0))
             delta = direction.normalized() * length
             _do(bpy.ops.oform.move, delta=delta, copy=do_copy)
+            self._done = None if do_copy else delta.copy()
             self._anchor = None
             self._buf = ""
             set_preview([])
             _measure(context, "")
             return {"RUNNING_MODAL"}
+        if (handled == {"APPLY"} and self._anchor is None and self._done is not None and self._buf.strip()
+                and not poweruser.parse_array_token(self._buf)):
+            try:
+                length = _parse_length(self._buf, context)
+            except ValueError:
+                return {"RUNNING_MODAL"}
+            delta = self._done.normalized() * length
+            _do(bpy.ops.oform.move, delta=delta - self._done, copy=False)
+            self._done = delta
+            self._buf = ""
+            _measure(context, _fmt_length(length, context))
+            return {"RUNNING_MODAL"}
         if self._anchor is not None:
-            set_preview([self._anchor, snap.co])
-            _measure(context, _fmt_length((snap.co - self._anchor).length, context))
+            offset = snap.co - self._anchor
+            _ghost(context, bm, lambda point: point + offset, [self._anchor, snap.co])
+            _measure(context, _fmt_length(offset.length, context))
         return {"RUNNING_MODAL"}
 
 
@@ -2542,8 +2694,10 @@ class OFORM_OT_tool_rotate(Operator, _Tool):
             _measure(context, "")
             return {"RUNNING_MODAL"}
         if self._anchor is not None and self._ref is not None:
-            set_preview([self._ref, self._anchor, snap.co])
             angle = _signed_angle(self._anchor, self._ref, snap.co, self._axis_vec)
+            turn = Matrix.Rotation(angle, 4, self._axis_vec)
+            center = self._anchor
+            _ghost(context, bm, lambda point: center + turn @ (point - center), [self._ref, center, snap.co])
             _measure(context, "{:.1f}".format(math.degrees(angle)))
         elif self._anchor is not None:
             set_preview([self._anchor, snap.co])
@@ -2597,6 +2751,18 @@ class OFORM_OT_tool_scale(Operator, _Tool):
             return {"RUNNING_MODAL"}
         if self._anchor is not None and self._base:
             factor = (snap.co - self._anchor).length / self._base
+            center = self._anchor
+            axis = self._axis
+
+            def scaled(point):
+                if axis in {"X", "Y", "Z"}:
+                    out = point.copy()
+                    i = "XYZ".index(axis)
+                    out[i] = center[i] + (point[i] - center[i]) * factor
+                    return out
+                return center + (point - center) * factor
+
+            _ghost(context, bm, scaled, [center, snap.co])
             _measure(context, "{:.3f}".format(factor))
         return {"RUNNING_MODAL"}
 
@@ -2613,7 +2779,7 @@ class OFORM_OT_tool_tape(Operator, _Tool):
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
         _obj, bm = _edit(context)
-        snap = _snap(context, bm, event, self._axis, self._parallel, self._anchor)
+        snap = _snap(context, bm, event, self._axis, self._parallel, self._anchor, off_plane=True)
         if snap.tangent is not None:
             self._parallel = snap.tangent
         if event.type == "LEFTMOUSE" and event.value in _PRESSED:
@@ -2982,25 +3148,31 @@ def _face_under_mouse(context, bm, event):
 
 
 def _edge_under_mouse(context, bm, event):
+    """The visible edge nearest the cursor."""
     mouse = Vector(_mouse(event))
-    best = None
-    best_px = 10.0
+    near = []
     for edge in bm.edges:
         a = inference._screen(context, edge.verts[0].co)
         b = inference._screen(context, edge.verts[1].co)
-        if a is None or b is None:
+        if a is None or b is None or edge.hide:
             continue
         ab = b - a
-        length_sq = ab.length_squared
-        if length_sq < 1e-8:
+        if ab.length_squared < 1e-8:
             continue
-        t = (mouse - a).dot(ab) / length_sq
-        t = min(max(t, 0.0), 1.0)
+        t = min(max((mouse - a).dot(ab) / ab.length_squared, 0.0), 1.0)
         dist = (a + ab * t - mouse).length
-        if dist < best_px:
-            best_px = dist
-            best = edge
-    return best
+        if dist < 10.0:
+            near.append((dist, len(near), edge, t))
+    if not near:
+        return None
+    from mathutils.bvhtree import BVHTree
+
+    mat = inference._edit_matrix(context)
+    tree = BVHTree.FromBMesh(bm) if bm.faces else None
+    for _dist, _order, edge, t in sorted(near)[:12]:
+        if inference.visible(context, mat, tree, edge.verts[0].co.lerp(edge.verts[1].co, t)):
+            return edge
+    return None
 
 
 def _pick_select(context, bm, mouse, extend):
@@ -3054,26 +3226,104 @@ class _FakeEvent:
         self.mouse_region_y = mouse[1]
 
 
+def _ghost(context, bm, change, guide):
+    """Preview what is selected as it would be after ``change``, with what stays joined to it."""
+    strokes = [guide]
+    entity = groups.get_entity(context)
+    if entity is not None:
+        to_edit = context.edit_object.matrix_world.inverted() @ entity.matrix_world
+        points = [change(to_edit @ vert.co) for vert in entity.data.vertices]
+        strokes += [[points[a], points[b]] for a, b in (edge.vertices for edge in entity.data.edges[:3000])]
+    else:
+        moving = {vert for vert in bm.verts if vert.select}
+        for edge in bm.edges:
+            if len(strokes) > 3000:
+                break
+            a, b = edge.verts
+            if a in moving or b in moving:
+                strokes.append([change(a.co.copy()) if a in moving else a.co.copy(),
+                                change(b.co.copy()) if b in moving else b.co.copy()])
+    set_preview_strokes(strokes)
+
+
 def _box_select(context, bm, start, end, extend):
+    """SketchUp's selection box: left to right takes what is wholly inside, right to left what it touches."""
+    crossing = end[0] < start[0]
     x0, x1 = sorted((start[0], end[0]))
     y0, y1 = sorted((start[1], end[1]))
+
+    def inside(point):
+        return point is not None and x0 <= point.x <= x1 and y0 <= point.y <= y1
+
+    def cuts(a, b):
+        """Whether a screen segment passes through the box."""
+        if a is None or b is None:
+            return False
+        low, high = 0.0, 1.0
+        for start_at, delta, lo, hi in ((a.x, b.x - a.x, x0, x1), (a.y, b.y - a.y, y0, y1)):
+            if abs(delta) < 1e-9:
+                if not lo <= start_at <= hi:
+                    return False
+                continue
+            first, second = sorted(((lo - start_at) / delta, (hi - start_at) / delta))
+            low, high = max(low, first), min(high, second)
+        return low <= high
+
     if not extend:
-        for vert in bm.verts:
-            vert.select = False
-        for edge in bm.edges:
-            edge.select = False
-        for face in bm.faces:
-            face.select = False
+        for elem in (*bm.verts, *bm.edges, *bm.faces):
+            elem.select = False
+    screen = {vert: inference._screen(context, vert.co) for vert in bm.verts}
     for vert in bm.verts:
-        screen = inference._screen(context, vert.co)
-        if screen is None:
-            continue
-        if x0 <= screen.x <= x1 and y0 <= screen.y <= y1:
+        if inside(screen[vert]):
             vert.select = True
     for edge in bm.edges:
-        edge.select = any(vert.select for vert in edge.verts)
+        a, b = (screen[vert] for vert in edge.verts)
+        if not edge.hide and (cuts(a, b) if crossing else inside(a) and inside(b)):
+            edge.select = True
     for face in bm.faces:
-        face.select = any(vert.select for vert in face.verts)
+        ring = [screen[vert] for vert in face.verts]
+        if any(point is None for point in ring):
+            continue
+        if crossing:
+            middle = ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+            covers = False
+            for i, a in enumerate(ring):
+                b = ring[i - 1]
+                if (a.y > middle[1]) != (b.y > middle[1]) and middle[0] < a.x + (b.x - a.x) * (middle[1] - a.y) / (b.y - a.y):
+                    covers = not covers
+            touched = covers or any(cuts(ring[i - 1], ring[i]) for i in range(len(ring)))
+        else:
+            touched = all(inside(point) for point in ring)
+        if touched:
+            face.select = True
+
+
+def _box_groups(context, start, end, extend):
+    """Groups and components the box takes, by the same two rules."""
+    from bpy_extras import view3d_utils
+
+    x0, x1 = sorted((start[0], end[0]))
+    y0, y1 = sorted((start[1], end[1]))
+    current = groups.context_object(context)
+    taken = []
+    for obj in context.scene.objects:
+        if obj.type != "MESH" or obj == current or not groups.is_container(obj):
+            continue
+        points = [view3d_utils.location_3d_to_region_2d(context.region, context.region_data, obj.matrix_world @ v.co)
+                  for v in obj.data.vertices]
+        points = [p for p in points if p is not None]
+        if not points:
+            continue
+        lo_x, hi_x = min(p.x for p in points), max(p.x for p in points)
+        lo_y, hi_y = min(p.y for p in points), max(p.y for p in points)
+        if end[0] < start[0]:
+            hit = lo_x <= x1 and hi_x >= x0 and lo_y <= y1 and hi_y >= y0
+        else:
+            hit = x0 <= lo_x and hi_x <= x1 and y0 <= lo_y and hi_y <= y1
+        if hit:
+            taken.append(obj)
+    for index, obj in enumerate(taken[:2]):
+        (groups.add_entity if index or extend else groups.set_entity)(context, obj)
 
 
 def _signed_angle(center, reference, dest, axis):
@@ -3232,8 +3482,29 @@ _TOOL_DESCRIPTIONS = {
 }
 
 
+class _Released:
+    """A drag's release, handed to the tool as its second click."""
+
+    def __init__(self, event):
+        self._event = event
+        self.value = "PRESS"
+
+    def __getattr__(self, name):
+        return getattr(self._event, name)
+
+
+# Tools that handle their own press and release.
+_HOLDS = {"oform.tool_select", "oform.tool_eraser", "oform.tool_freehand", "oform.tool_paint", "oform.tool_follow_me"}
+DRAG_PX = 10.0
+
+
+def _pending(tool):
+    return (getattr(tool, "_anchor", None) is not None or bool(getattr(tool, "_points", None))
+            or getattr(tool, "_origin", None) is not None)
+
+
 def _guard(cls):
-    """Give the side panes a tool's events first, and end a tool that has been replaced."""
+    """Give the side panes a tool's events first, end a tool that has been replaced, and turn drags into clicks."""
     inner = cls.__dict__["modal"]
 
     def modal(self, context, event):
@@ -3242,6 +3513,14 @@ def _guard(cls):
         if panes.event(context, event):
             set_inference_feedback(None)
             return {"RUNNING_MODAL"}
+        if event.type == "LEFTMOUSE" and self.bl_idname not in _HOLDS:
+            if event.value in _PRESSED:
+                self._down = Vector(_mouse(event))
+            elif event.value == "RELEASE" and getattr(self, "_down", None) is not None:
+                moved = (Vector(_mouse(event)) - self._down).length
+                self._down = None
+                if moved > DRAG_PX and _pending(self):
+                    event = _Released(event)
         return inner(self, context, event)
 
     cls.modal = modal

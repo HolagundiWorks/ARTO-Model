@@ -58,7 +58,8 @@ class ClickTracker:
             if (Vector(self._pos) - Vector(mouse)).length > MOVE_PX:
                 self._times.clear()
         self._pos = mouse
-        self._times = [t for t in self._times if now - t <= DOUBLE_S]
+        if self._times and now - self._times[-1] > DOUBLE_S:
+            self._times.clear()
         self._times.append(now)
         count = min(len(self._times), 3)
         if count == 3:
@@ -148,6 +149,28 @@ def select_entity(bm, hit, extend=False):
         _select_face(bm, elem)
 
 
+def _deselect(bm, hit):
+    """Shift+click on something selected takes it out."""
+    kind, elem = hit
+    gone = set()
+    if kind == "face":
+        faces = set(geom.surface(elem))
+        kept = {edge for face in bm.faces if face.select and face not in faces for edge in face.edges}
+        gone = faces | {edge for face in faces for edge in face.edges if edge not in kept}
+    elif kind == "edge":
+        for edge in linework.curve_of(bm, elem):
+            gone |= {edge, *edge.link_faces}
+    faces = [face for face in bm.faces if face.select and face not in gone]
+    edges = [edge for edge in bm.edges if edge.select and edge not in gone]
+    # Setting a face's flag sets its edges too, so start from nothing and put back what stays.
+    for item in (*bm.faces, *bm.edges, *bm.verts):
+        item.select = False
+    for edge in edges:
+        _select_edge(bm, edge)
+    for face in faces:
+        _select_part(face)
+
+
 def select_related(bm, hit, extend=False, *, mouse=None, context=None):
     """Double-click: the face (SketchUp: expand to face)."""
     if hit is None:
@@ -187,16 +210,16 @@ def select_connected(bm, hit, extend=False, *, mouse=None, context=None):
     seen = set()
     while stack:
         face = stack.pop()
-        if face.index in seen:
+        if face in seen:
             continue
-        seen.add(face.index)
+        seen.add(face)
         face.select = True
         for vert in face.verts:
             vert.select = True
         for edge in face.edges:
             edge.select = True
             for other in edge.link_faces:
-                if other.index not in seen:
+                if other not in seen:
                     stack.append(other)
 
 
@@ -215,9 +238,11 @@ def pick_mesh(context, bm, mouse, prefer_face=False):
     screen = mesh_cache.project(context, mat, mesh.points)
     pointer = (mouse_v.x, mouse_v.y)
 
+    tree = mesh.tree() if bm.faces else None
+
     # 1) Vertices (points) — highest priority when close
     dist = mesh_cache.distances(screen, pointer)
-    i = mesh_cache.nearest(dist, VERT_PX)
+    i = inference.first_visible(context, mat, tree, dist, VERT_PX, lambda j: Vector(mesh.points[j]))
     best_vert = bm.verts[i] if i is not None else None
 
     # 2) Edges (lines)
@@ -225,10 +250,11 @@ def pick_mesh(context, bm, mouse, prefer_face=False):
     if len(mesh.edges):
         start, span, t, usable = mesh_cache.along(screen, mesh.edges, pointer)
         dist = np.full(len(mesh.edges), np.inf)
-        t = np.clip(t[usable], 0.0, 1.0)
-        dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[:, None], pointer)
+        t = np.clip(t, 0.0, 1.0)
+        dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[usable, None], pointer)
         dist[~mesh.shown()] = np.inf
-        i = mesh_cache.nearest(dist, EDGE_PX)
+        i = inference.first_visible(context, mat, tree, dist, EDGE_PX, lambda j: Vector(mesh.points[mesh.edges[j, 0]]).lerp(
+            Vector(mesh.points[mesh.edges[j, 1]]), float(t[j])))
         best_edge = bm.edges[i] if i is not None else None
 
     # 3) Face raycast in local space
@@ -272,6 +298,9 @@ def apply_click(context, bm, mouse, count, extend=False):
         groups.set_entity(context, None)
     hit = pick_mesh(context, bm, mouse)
     if count <= 1:
+        if extend and hit is not None and hit[1].select:
+            _deselect(bm, hit)
+            return "single"
         select_entity(bm, hit, extend=extend)
         return "single" if hit else "clear"
     if count == 2:

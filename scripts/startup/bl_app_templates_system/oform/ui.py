@@ -278,6 +278,11 @@ _SHORTCUTS = (
     ("oform.reverse_faces", "Y", False, False),
     ("oform.paste_in_place", "V", True, False),
     ("oform.copy_selection", "C", False, True),
+    ("oform.cut_selection", "X", False, True),
+    ("oform.paste_in_place", "V", False, True),
+    ("oform.select_all", "A", False, True),
+    ("oform.deselect_all", "T", False, True),
+    ("ed.redo", "Y", False, True),
     ("oform.delete_guides", "G", True, True),
     ("oform.face_style", "X", True, True),
     ("oform.previous_view", "LEFT_BRACKET", False, False),
@@ -512,6 +517,21 @@ class OFORM_MT_bim(Menu):
         layout.operator("oform.bim_inspect", text="Inspect Element")
 
 
+class OFORM_MT_camera(Menu):
+    bl_idname = "OFORM_MT_camera"
+    bl_label = "Camera"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("oform.previous_view", text="Previous")
+        layout.menu("OFORM_MT_view_standard", text="Standard Views")
+        layout.separator()
+        for idname, label in (("oform.tool_orbit", "Orbit"), ("oform.tool_pan", "Pan"), ("oform.tool_zoom", "Zoom")):
+            layout.operator(idname, text=label, icon=_tool_icon(idname))
+        layout.operator("oform.zoom_window", text="Zoom Window")
+        layout.operator("oform.tool_zoom_extents", text="Zoom Extents", icon=_tool_icon("oform.tool_zoom_extents"))
+
+
 class OFORM_MT_view_standard(Menu):
     bl_idname = "OFORM_MT_view_standard"
     bl_label = "Standard Views"
@@ -549,25 +569,8 @@ class OFORM_MT_view(Menu):
 
     def draw(self, context):
         layout = self.layout
-        layout.operator("oform.tool_orbit", text="Orbit", icon=_tool_icon("oform.tool_orbit"))
-        layout.operator("oform.tool_pan", text="Pan", icon=_tool_icon("oform.tool_pan"))
-        layout.separator()
-        layout.operator("oform.tool_zoom", text="Zoom", icon=_tool_icon("oform.tool_zoom"))
-        layout.operator("oform.zoom_window", text="Zoom Window")
-        layout.operator(
-            "oform.tool_zoom_extents",
-            text="Zoom Extents",
-            icon=_tool_icon("oform.tool_zoom_extents"),
-        )
-        layout.operator("oform.previous_view", text="Previous")
-        layout.separator()
-        layout.menu("OFORM_MT_view_standard", text="Standard Views")
         layout.menu("OFORM_MT_view_style", text="Face Style")
-        layout.operator(
-            "oform.tool_back_edges",
-            text="Back Edges",
-            icon=_tool_icon("oform.tool_back_edges"),
-        )
+        layout.operator("oform.tool_back_edges", text="Back Edges", icon=_tool_icon("oform.tool_back_edges"))
 
 
 class OFORM_MT_draw(Menu):
@@ -615,6 +618,8 @@ class OFORM_MT_tools(Menu):
         layout.separator()
         layout.operator("oform.tool_tape", text="Distance", icon=_tool_icon("oform.tool_tape"))
         layout.operator("oform.tool_protractor", text="Angle", icon=_tool_icon("oform.tool_protractor"))
+        layout.separator()
+        layout.menu("OFORM_MT_modify", text="Modify")
 
 
 class OFORM_MT_units(Menu):
@@ -735,6 +740,7 @@ class OFORM_MT_help(Menu):
 
 # Every menu class, including submenus. The bar draws _BAR_MENUS only.
 _MENUS = (
+    OFORM_MT_camera,
     OFORM_MT_file_import,
     OFORM_MT_file_export,
     OFORM_MT_file_shilpi,
@@ -763,9 +769,9 @@ _BAR_MENUS = (
     OFORM_MT_file,
     OFORM_MT_edit,
     OFORM_MT_view,
-    OFORM_MT_tools,
+    OFORM_MT_camera,
     OFORM_MT_draw,
-    OFORM_MT_modify,
+    OFORM_MT_tools,
     OFORM_MT_bim,
     OFORM_MT_window,
     OFORM_MT_help,
@@ -820,7 +826,7 @@ def _draw_about(self, _context):
 def _draw_properties_header(self, context):
     # Modelling tool strip: no header chrome. Side / BIM panes: mark + product.
     role = _props_role(context)
-    if role == "tools":
+    if role == "toolbar":
         return
     row = self.layout.row(align=True)
     try:
@@ -879,9 +885,9 @@ def _draw_status(self, context):
     box.alignment = "RIGHT"
     box.ui_units_x = 14
     if measure:
-        box.label(text="VCB  " + measure, icon="DRIVER_DISTANCE")
+        box.label(text="Measurements  " + measure, icon="DRIVER_DISTANCE")
     else:
-        box.label(text="VCB")
+        box.label(text="Measurements")
 
 
 def _swap(cls, name, fn):
@@ -922,6 +928,8 @@ def unregister_properties():
 def _conflicts(kmi):
     if kmi.idname.startswith("oform."):
         return False
+    if kmi.idname.startswith(_NOT_FOR_MODELLING):
+        return True
     if kmi.idname == "object.mode_set" and kmi.type == "TAB":
         return True
     # Prefer ARTO Model cancel over Blender's screen.animation_cancel / view3d escapes
@@ -935,6 +943,16 @@ def _conflicts(kmi):
     if kmi.type == "Z":
         return True
     return not kmi.shift
+
+
+# Blender parts a building modeller has no use for. Their keys are switched off.
+_NOT_FOR_MODELLING = (
+    "render.", "anim.", "action.", "graph.", "nla.", "marker.", "sculpt.", "sculpt_curves.", "paint.", "brush.",
+    "armature.", "pose.", "poselib.", "particle.", "clip.", "sequencer.", "rigidbody.", "screen.animation_",
+    "screen.frame_", "screen.keyframe_", "screen.marker_", "screen.space_type_set", "screen.workspace",
+    "screen.area_split", "screen.userpref", "wm.search_", "wm.call_menu_pie", "object.mode_",
+    "view3d.toggle_shading", "view3d.camera", "view3d.view_camera", "view3d.object_as_camera", "view3d.render_border",
+)
 
 
 def _known_key(kmi):
@@ -1114,18 +1132,17 @@ def _ui_scale():
 
 
 def _toolbar_target_px():
-    """Pixel height of the tool row: 32px buttons plus panel padding."""
-    return int(max(72, min(128, round(64 * _ui_scale()))))
+    """Pixel width of the tool column: two buttons plus panel padding."""
+    return int(round(78 * _ui_scale()))
 
 
 def _is_toolbar_area(area):
-    """Full-width strip under the menu bar, tall enough for one icon row."""
+    """The narrow, tall column left of the canvas that holds the tools."""
     if area is None or area.type != "PROPERTIES":
         return False
     height = int(getattr(area, "height", 0) or 0)
     width = int(getattr(area, "width", 0) or 0)
-    # 48px rejects the one-header strip that clips icons. 160px stays clear of the side panes.
-    return 48 <= height <= 160 and width > max(height * 4, 400)
+    return 0 < width <= int(150 * _ui_scale()) and height > width * 3
 
 
 def _props_role(context):
@@ -1251,16 +1268,22 @@ def _draw_strip_items(column, items, context, *, active=""):
 
 
 def _draw_tool_bar(layout, context):
-    """Horizontal modelling toolbar on the row under the menus."""
-    row = layout.row(align=True)
-    row.alignment = "LEFT"
-    row.scale_x = _ICON_SCALE
-    row.scale_y = _ICON_SCALE
-    for item in design.TOOL_STRIP:
-        if item is None:
-            _group_divider(row)
+    """SketchUp's Large Tool Set: two columns down the left of the canvas."""
+    column = layout.column(align=False)
+    group = []
+    for item in (*_LARGE_TOOL_SET, None):
+        if item is not None:
+            group.append(item)
             continue
-        _tool_button(row, context, item[0])
+        for start in range(0, len(group), 2):
+            row = column.row(align=True)
+            row.alignment = "CENTER"
+            row.scale_x = _ICON_SCALE
+            row.scale_y = _ICON_SCALE
+            for idname, _label in group[start:start + 2]:
+                _tool_button(row, context, idname)
+        _group_divider(column)
+        group = []
 
 
 def _draw_tool_strip(layout, context):
@@ -1698,7 +1721,7 @@ def _draw_ask_overlay():
         label = "VCB  " + measure
         top_accent = False
     else:
-        label = ai.CHANNEL_LABEL + "  type in the Ask pane  ·  /… from VCB"
+        label = ai.CHANNEL_LABEL + "  type in the Ask pane  ·  /… in Measurements"
         top_accent = True
 
     width = min(design.ASK_BAR_MAX_DIP, max(280, region.width - 48))
@@ -2182,21 +2205,26 @@ def _split_horizontal(context, window, screen, area, factor):
 
 
 def _peel_toolbar(context, window, screen, view):
-    """Put a one-row tool strip across the top, under the menu bar."""
-    height = int(getattr(view, "height", 0) or 0)
-    if height < 240:
-        height = int(getattr(window, "height", 0) or 800)
-    # fac > 0.5 makes the new area the top piece. Height is one icon row.
-    target = float(_toolbar_target_px())
-    factor = min(0.94, max(0.55, 1.0 - (target / float(max(height, 400)))))
-    created = _split_horizontal(context, window, screen, view, factor)
-    if created is None:
+    """Put the tool column on the left of the canvas."""
+    width = max(int(getattr(view, "width", 0) or getattr(window, "width", 0) or 1600), 600)
+    factor = _toolbar_target_px() / float(width)
+    if _split_vertical(context, window, screen, view, factor) is None:
         return view
-    if created.height <= view.height:
-        created.type = "PROPERTIES"
-        return view
-    view.type = "PROPERTIES"
-    return created
+    views = sorted((a for a in screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width)
+    if len(views) != 2:
+        return views[-1]
+    bar, canvas = views
+    if bar.x > canvas.x:
+        _swap_adjacent_areas(context, window, screen, bar, canvas)
+        bar, canvas = sorted((a for a in screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width)
+    bar.type = "PROPERTIES"
+    space = bar.spaces.active
+    if hasattr(space, "show_region_header"):
+        # Changing a region needs the window in context; a timer has none.
+        with context.temp_override(window=window, area=bar):
+            space.show_region_header = False
+    _hide_properties_nav(context, bar)
+    return canvas
 
 
 def _split_vertical(context, window, screen, area, factor):
@@ -2247,6 +2275,10 @@ def _open_nav():
                 _split_odraft_shell(context, screen, window)
         _use_scene_context(screen)
         _style_view(context)
+        for area in screen.areas:
+            if _is_toolbar_area(area):
+                with context.temp_override(window=window, area=area):
+                    area.spaces.active.show_region_header = False
         _remove_unused_ui()
     except Exception:
         traceback.print_exc()

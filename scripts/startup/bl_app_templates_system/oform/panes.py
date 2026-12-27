@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Side panes as in ARTO Draft: a strip of icons at each top corner of the canvas.
+"""Side panes as in ARTO Draft: a strip of icons at the top right of the canvas.
 
 A pane opens over the drawing when the pointer is on its icon (or on a click) and closes
 when the pointer leaves it. Nothing is docked, so the canvas keeps the whole width.
@@ -12,15 +12,14 @@ import bpy
 from bpy.props import StringProperty
 from bpy.types import Gizmo, GizmoGroup, Operator
 
-# (panel, icon) from top to bottom.
-LEFT = (
-    ("OFORM_PT_properties", "PROPERTIES"),
-    ("OFORM_PT_ask", "QUESTION"),
-    ("OFORM_PT_instructor", "INFO"),
-)
+# (panel, icon) from top to bottom: SketchUp's tray is on the right, and the tools are on the left.
+LEFT = ()
 RIGHT = (
+    ("OFORM_PT_properties", "PROPERTIES"),
     ("OFORM_PT_bim", "HOME"),
     ("OFORM_PT_takeoff", "FILE_REFRESH"),
+    ("OFORM_PT_ask", "QUESTION"),
+    ("OFORM_PT_instructor", "INFO"),
 )
 
 _SIZE = 30  # One icon's square, at 100% display scale.
@@ -79,6 +78,7 @@ class OFORM_OT_pane_hover(Operator):
 class OFORM_OT_pane_open(Operator):
     bl_idname = "oform.pane_open"
     bl_label = "Open Side Pane"
+    bl_description = "Open this pane"
     bl_options = {"INTERNAL"}
 
     panel: StringProperty()

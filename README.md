@@ -40,10 +40,12 @@ ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It
 - App template with the ARTO look: light only, Carbon White and Blue, Noto Sans, the ARTO icon
 - SketchUp-aligned tools: Select, Eraser, Paint, Line, Freehand, Arc, Rectangle, Circle, Polygon, Push/Pull, Follow Me, Offset, Move, Rotate, Scale, Tape Measure, Protractor, Back Edges, Orbit, Pan, Zoom, Zoom Extents
 - Groups and Components (G / Ctrl+G, double-click to edit, Esc to close, Explode)
-- Shell: tools on the top row; side panes as in ARTO Draft (icons at the canvas corners open Properties, Ask, Tips, BIM
-  and Take-off sync over the drawing, and close when the pointer leaves); Ask AI with Allow or Decline
+- Shell laid out as SketchUp: the Large Tool Set down the left, menus File, Edit, View, Camera, Draw, Tools, and a tray of
+  panes at the top right of the canvas (Entity Info, BIM, Take-off sync, Ask, Tips) that open on hover; Measurements at
+  the bottom right; Ask AI with Allow or Decline
 - SketchUp-like canvas: solid paper, RGB axes, no ground grid
-- SketchUp-style keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, plus N/J/X/K/Shift+L/Ctrl+G)
+- SketchUp keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, Ctrl+A, Ctrl+T, Ctrl+C, Ctrl+X, Ctrl+V,
+  Ctrl+Y, plus N/J/X/K/Shift+L/Ctrl+G). Ctrl+V pastes in place. Sculpting, rendering and animation keys do nothing
 - Axis locks, typed measurements, basic inference (endpoint, midpoint, on edge, on face, axis)
 - Face split when drawing a closed shape on a face; Ctrl copy on Move/Push-Pull
 - Headless selftest (`OFORM_SELFTEST_OK`)
@@ -97,6 +99,12 @@ oform.exe --background --factory-startup --python scripts\startup\bl_app_templat
 ```
 
 Prints `OFORM_SELFTEST_OK` on success.
+
+## The app folder
+
+`.\Package-ArtoModel.ps1` copies a build to `..\ARTO-Model-App` without what a building modeller has no use for: rendering,
+video and sound libraries, developer Python packages, sculpt brushes and effect node groups (about 250 MB, from 720 MB).
+The code for sculpting, rendering and animation is still compiled into the program; it has no menu, tool or key.
 
 ## License and attribution
 

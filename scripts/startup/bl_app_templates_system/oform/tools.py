@@ -502,7 +502,7 @@ class _Tool:
             "TRACKPADZOOM",
         }:
             return {"PASS_THROUGH"}
-        if event.ctrl and not event.alt and event.type in {"Z", "S"} and event.value == "PRESS":
+        if event.ctrl and not event.alt and event.type in {"Z", "S", "Y", "A", "T", "C", "V", "X", "N", "O"} and event.value == "PRESS":
             return {"PASS_THROUGH"}
         if event.ctrl and not event.alt and not event.shift and event.type == "G" and event.value == "PRESS":
             try:
@@ -1555,6 +1555,46 @@ class OFORM_OT_copy_selection(Operator):
         ok, message = poweruser.copy_selection(context)
         _status(context, message)
         return {"FINISHED"} if ok else {"CANCELLED"}
+
+
+def _select(context, action):
+    ops = bpy.ops.mesh if context.mode == "EDIT_MESH" else bpy.ops.object
+    ops.select_all(action=action)
+
+
+class OFORM_OT_select_all(Operator):
+    bl_idname = "oform.select_all"
+    bl_label = "Select All"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        _select(context, "SELECT")
+        return {"FINISHED"}
+
+
+class OFORM_OT_deselect_all(Operator):
+    bl_idname = "oform.deselect_all"
+    bl_label = "Deselect All"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        _select(context, "DESELECT")
+        return {"FINISHED"}
+
+
+class OFORM_OT_cut_selection(Operator):
+    bl_idname = "oform.cut_selection"
+    bl_label = "Cut"
+    bl_description = "Copy the selection, then erase it"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        ok, message = poweruser.copy_selection(context)
+        _status(context, message)
+        if not ok:
+            return {"CANCELLED"}
+        bpy.ops.oform.delete_selection()
+        return {"FINISHED"}
 
 
 class OFORM_OT_paste_in_place(Operator):
@@ -3065,6 +3105,9 @@ _CLASSES = (
     OFORM_OT_hide_rest,
     OFORM_OT_copy_selection,
     OFORM_OT_paste_in_place,
+    OFORM_OT_select_all,
+    OFORM_OT_deselect_all,
+    OFORM_OT_cut_selection,
     OFORM_OT_face_style,
     OFORM_OT_previous_view,
     OFORM_OT_zoom_window,

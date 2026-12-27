@@ -1106,7 +1106,8 @@ void ED_spacetype_buttons()
   art->listener = buttons_main_region_listener;
   art->keymapflag = ED_KEYMAP_UI | ED_KEYMAP_FRAMES;
   art->lock = REGION_DRAW_LOCK_ALL;
-  buttons_context_register(art);
+  /* ARTO Model shows only its tool column here, without the breadcrumb and pin. */
+  (void)buttons_context_register;
   BLI_addhead(&st->regiontypes, art);
 
   /* Register the panel types from modifiers. The actual panels are built per modifier rather

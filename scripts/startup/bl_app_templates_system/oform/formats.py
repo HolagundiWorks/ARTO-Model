@@ -2,11 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""File exchange: OBJ, DXF, and best-effort SKP/DWG.
+"""File exchange: OBJ and DXF.
 
 OBJ uses Blender's importer. DXF reads and writes lines, polylines, circles,
-arcs, and 3D faces. Binary DWG and SketchUp SKP are recognized; ASCII DXF
-payloads inside those names are imported as DXF.
+arcs, and 3D faces.
 """
 
 from __future__ import annotations
@@ -313,30 +312,6 @@ def export_dxf(context, path):
     return True, "Exported {} entities to {}".format(count, os.path.basename(path))
 
 
-def _binary_note(path, label):
-    text = _read_text(path)
-    if text is not None and _looks_like_dxf(text):
-        return None
-    return (
-        "{} is a binary {} file. ARTO Model reads OBJ, ASCII DXF, and IFC. "
-        "Save this drawing as DXF or OBJ and import that."
-    ).format(os.path.basename(path), label)
-
-
-def import_dwg(context, path):
-    note = _binary_note(path, "DWG")
-    if note is None:
-        return import_dxf(context, path)
-    return False, note
-
-
-def import_skp(context, path):
-    note = _binary_note(path, "SketchUp")
-    if note is None:
-        return import_dxf(context, path)
-    return False, note
-
-
 def _obj(operator_name, path):
     operator = getattr(bpy.ops.wm, operator_name, None)
     if operator is None:
@@ -427,72 +402,6 @@ class OFORM_OT_export_dxf(_Exchange):
     def execute(self, context):
         path = _ensure_ext(self.filepath, ".dxf")
         ok, message = export_dxf(context, path)
-        return self._finish(context, ok, message)
-
-
-@_register
-class OFORM_OT_import_dwg(_Exchange):
-    bl_idname = "oform.import_dwg"
-    bl_label = "Import DWG"
-    bl_description = "Import a DWG drawing. ASCII DXF saved with a .dwg name is read as DXF"
-    filename_ext = ".dwg"
-    filter_glob: StringProperty(default="*.dwg", options={"HIDDEN"})
-
-    def execute(self, context):
-        ok, message = import_dwg(context, self.filepath)
-        return self._finish(context, ok, message)
-
-
-@_register
-class OFORM_OT_export_dwg(_Exchange):
-    bl_idname = "oform.export_dwg"
-    bl_label = "Export DWG"
-    bl_description = "DWG is a binary AutoCAD file. ARTO Model writes DXF, which DWG editors open"
-    bl_options = {"REGISTER"}
-    filename_ext = ".dwg"
-    filter_glob: StringProperty(default="*.dwg;*.dxf", options={"HIDDEN"})
-
-    def execute(self, context):
-        path = self.filepath
-        if path.lower().endswith(".dwg"):
-            path = path[:-4] + ".dxf"
-        path = _ensure_ext(path, ".dxf")
-        ok, message = export_dxf(context, path)
-        if ok:
-            message = "Wrote DXF (open in a DWG editor): " + os.path.basename(path)
-        return self._finish(context, ok, message)
-
-
-@_register
-class OFORM_OT_import_skp(_Exchange):
-    bl_idname = "oform.import_skp"
-    bl_label = "Import SketchUp"
-    bl_description = "Import a SketchUp file. ASCII DXF saved with a .skp name is read as DXF"
-    filename_ext = ".skp"
-    filter_glob: StringProperty(default="*.skp", options={"HIDDEN"})
-
-    def execute(self, context):
-        ok, message = import_skp(context, self.filepath)
-        return self._finish(context, ok, message)
-
-
-@_register
-class OFORM_OT_export_skp(_Exchange):
-    bl_idname = "oform.export_skp"
-    bl_label = "Export SketchUp"
-    bl_description = "SketchUp opens OBJ and DXF. ARTO Model writes DXF beside the chosen name"
-    bl_options = {"REGISTER"}
-    filename_ext = ".skp"
-    filter_glob: StringProperty(default="*.skp;*.dxf", options={"HIDDEN"})
-
-    def execute(self, context):
-        path = self.filepath
-        if path.lower().endswith(".skp"):
-            path = path[:-4] + ".dxf"
-        path = _ensure_ext(path, ".dxf")
-        ok, message = export_dxf(context, path)
-        if ok:
-            message = "Wrote DXF for SketchUp: " + os.path.basename(path)
         return self._finish(context, ok, message)
 
 

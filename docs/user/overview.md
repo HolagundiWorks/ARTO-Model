@@ -109,7 +109,6 @@ Starting a draw on a face locks that face as the **working plane**; further poin
 | --- | --- |
 | `.blend` | Save and open |
 | OBJ, DXF, IFC4 (`.ifc`, `.ifczip`) | Import and export from the File menu |
-| `.dwg`, `.skp` | Not read or written. These menu items only take a DXF renamed to that extension, and export a DXF |
 
 ## More documentation
 

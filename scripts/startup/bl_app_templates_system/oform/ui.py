@@ -282,8 +282,6 @@ class OFORM_MT_file_import(Menu):
     def draw(self, _context):
         layout = self.layout
         layout.operator("oform.import_obj", text="OBJ (.obj)…")
-        layout.operator("oform.import_skp", text="SketchUp (.skp)…")
-        layout.operator("oform.import_dwg", text="DWG (.dwg)…")
         layout.operator("oform.import_dxf", text="DXF (.dxf)…")
         layout.separator()
         layout.operator("oform.bim_import_ifc", text="IFC (.ifc, .ifczip)…")
@@ -296,8 +294,6 @@ class OFORM_MT_file_export(Menu):
     def draw(self, _context):
         layout = self.layout
         layout.operator("oform.export_obj", text="OBJ (.obj)…")
-        layout.operator("oform.export_skp", text="SketchUp (.skp)…")
-        layout.operator("oform.export_dwg", text="DWG (.dwg)…")
         layout.operator("oform.export_dxf", text="DXF (.dxf)…")
         layout.separator()
         layout.operator("oform.bim_export_ifc", text="IFC (.ifc, .ifczip)…")

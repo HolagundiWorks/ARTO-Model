@@ -1,5 +1,4 @@
-  O-Form is a clone of Blender, developed by Human Centric Works for OSAS,
-  the Open Source Architecture Suit. Source: github.com/HolagundiWorks/o-form
+  ARTO Model is a clone of Blender, developed by Human Centric Works for ARTO. Source: github.com/HolagundiWorks/ARTO-Model
 
   This program includes Blender, originally released at www.blender.org.
   It is subject to the GNU GPL license, which is part of this download.
@@ -7,7 +6,7 @@
     Blender, the free and open source 3D creation suite
     Copyright (C) 2023  Blender Foundation
 
-    O-Form
+    ARTO Model
     Copyright (C) 2026  Human Centric Works
 
     This program is free software; you can redistribute it and/or modify

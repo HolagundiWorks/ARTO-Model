@@ -1,13 +1,13 @@
-O-Form NOTICE
+ARTO Model NOTICE
 =============
 
 This file indexes required attribution. It does not replace license texts.
 
 Product
 -------
-O-Form — 3D modelling (OSAS, Open Source Architecture Suit)
+ARTO Model — 3D modelling (ARTO)
 Developer: Human Centric Works · Hospet
-Source: https://github.com/HolagundiWorks/o-form
+Source: https://github.com/HolagundiWorks/ARTO-Model
 
 Primary license
 ---------------
@@ -35,6 +35,6 @@ release/text/readme.html
 
 Independence and provenance
 ---------------------------
-O-Form is developed without a Blender upstream remote or upstream merge
+ARTO Model is developed without a Blender upstream remote or upstream merge
 workflow. That independence does not cancel GPL obligations, attribution,
 or source-distribution requirements applicable to inherited code.

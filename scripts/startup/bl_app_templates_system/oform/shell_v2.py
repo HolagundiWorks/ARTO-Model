@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""O-Form workspace shell v2 — architecture-first chrome.
+"""ARTO Model workspace shell v2 — architecture-first chrome.
 
 Layout: left tool rail · dominant VIEW_3D · right inspector.
 Primary modelling tools live in the 3D View header.
@@ -391,19 +391,6 @@ def draw_status(self, context):
     else:
         sel.label(text="Selection: —")
 
-    layout.separator()
-    dark = brand.is_dark(context)
-    theme_row = layout.row(align=True)
-    theme_row.operator(
-        "oform.toggle_theme",
-        text="Light",
-        depress=not dark,
-    ).mode = "LIGHT"
-    theme_row.operator(
-        "oform.toggle_theme",
-        text="Dark",
-        depress=dark,
-    ).mode = "DARK"
 
     layout.separator()
     vcb = layout.row(align=True)
@@ -417,7 +404,7 @@ def draw_status(self, context):
 
 def draw_topbar(self, context):
     if context.region.alignment == "RIGHT":
-        # Workspace / settings cluster (O-Form owned; no Blender spill).
+        # Workspace / settings cluster (ARTO Model owned; no Blender spill).
         layout = self.layout
         layout.operator("ed.undo", text="", icon="LOOP_BACK")
         layout.operator("ed.redo", text="", icon="LOOP_FORWARDS")

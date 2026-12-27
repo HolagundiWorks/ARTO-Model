@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -16,7 +16,7 @@ def project_snapshot(scene) -> dict:
     """Read-only project view for panel draw (no ID writes)."""
     storeys = list_storeys(scene)
     return {
-        "project": str(scene.get(props.SCENE_PROJECT, "") or "O-Form Project"),
+        "project": str(scene.get(props.SCENE_PROJECT, "") or "ARTO Model Project"),
         "site": str(scene.get(props.SCENE_SITE, "") or "Site"),
         "building": str(scene.get(props.SCENE_BUILDING, "") or "Building"),
         "storeys": storeys,
@@ -31,7 +31,7 @@ def project_snapshot(scene) -> dict:
 def ensure_project(scene) -> dict:
     """Ensure scene has a default BIM project tree. Call from operators only."""
     if not scene.get(props.SCENE_PROJECT):
-        scene[props.SCENE_PROJECT] = "O-Form Project"
+        scene[props.SCENE_PROJECT] = "ARTO Model Project"
     if not scene.get(props.SCENE_SITE):
         scene[props.SCENE_SITE] = "Site"
     if not scene.get(props.SCENE_BUILDING):

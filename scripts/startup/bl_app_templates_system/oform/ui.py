@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -566,10 +566,6 @@ class OFORM_MT_view(Menu):
             text="Back Edges",
             icon=_tool_icon("oform.tool_back_edges"),
         )
-        layout.separator()
-        dark = brand.is_dark(context)
-        layout.operator("oform.toggle_theme", text="Light", depress=not dark).mode = "LIGHT"
-        layout.operator("oform.toggle_theme", text="Dark", depress=dark).mode = "DARK"
 
 
 class OFORM_MT_draw(Menu):
@@ -760,7 +756,7 @@ _MENUS = (
     OFORM_MT_help,
 )
 
-# O-Draft bar order, limited to the menus O-Form actually has.
+# O-Draft bar order, limited to the menus ARTO Model actually has.
 _BAR_MENUS = (
     OFORM_MT_file,
     OFORM_MT_edit,
@@ -876,19 +872,6 @@ def _draw_status(self, context):
     layout.separator_spacer()
     units_mod.draw_status_chips(layout, scene)
     layout.separator()
-    dark = brand.is_dark(context)
-    theme_row = layout.row(align=True)
-    theme_row.operator(
-        "oform.toggle_theme",
-        text="Light",
-        depress=not dark,
-    ).mode = "LIGHT"
-    theme_row.operator(
-        "oform.toggle_theme",
-        text="Dark",
-        depress=dark,
-    ).mode = "DARK"
-    layout.separator()
     # Visible VCB (Measurements) — SketchUp-style typed dimensions surface.
     box = layout.row(align=True)
     box.alignment = "RIGHT"
@@ -908,17 +891,17 @@ def register_properties():
     scene = bpy.types.Scene
     if hasattr(scene, "oform_status"):
         return
-    scene.oform_status = StringProperty(name="O-Form Status", default="Select a tool")
-    scene.oform_measure = StringProperty(name="O-Form Measure", default="")
-    scene.oform_tool = StringProperty(name="O-Form Tool", default="")
+    scene.oform_status = StringProperty(name="ARTO Model Status", default="Select a tool")
+    scene.oform_measure = StringProperty(name="ARTO Model Measure", default="")
+    scene.oform_tool = StringProperty(name="ARTO Model Tool", default="")
     scene.oform_ask = StringProperty(
         name="Ask",
-        description="Natural-language request (O-Draft Ask channel)",
+        description="Natural-language request",
         default="",
         options={"TEXTEDIT_UPDATE"},
     )
     scene.oform_color = FloatVectorProperty(
-        name="O-Form Color",
+        name="ARTO Model Color",
         size=3,
         subtype="COLOR",
         min=0.0,
@@ -939,7 +922,7 @@ def _conflicts(kmi):
         return False
     if kmi.idname == "object.mode_set" and kmi.type == "TAB":
         return True
-    # Prefer O-Form cancel over Blender's screen.animation_cancel / view3d escapes
+    # Prefer ARTO Model cancel over Blender's screen.animation_cancel / view3d escapes
     # when no modal operator is active (modals still receive Esc first).
     if kmi.type == "ESC" and not kmi.ctrl and not kmi.alt and not kmi.shift:
         return True
@@ -1065,7 +1048,7 @@ _REMOVED_ADDONS = (
 
 
 def _disable_foreign_io():
-    """Drop glTF and the other bundled translators. O-Form's file menu is the list."""
+    """Drop glTF and the other bundled translators. ARTO Model's file menu is the list."""
     try:
         import addon_utils
 
@@ -1619,59 +1602,12 @@ class OFORM_PT_bim(Panel):
             tip.label(text=("drawing " + did[:8]) if did else "open project or push to mint id")
 
 
-class OFORM_OT_toggle_theme(Operator):
-    bl_idname = "oform.toggle_theme"
-    bl_label = "Toggle Theme"
-    bl_description = "Switch between light paper and dark graphite themes"
-    bl_options = {"REGISTER"}
-
-    mode: EnumProperty(
-        items=(
-            ("TOGGLE", "Toggle", ""),
-            ("LIGHT", "Light", ""),
-            ("DARK", "Dark", ""),
-        ),
-        default="TOGGLE",
-    )
-
-    def execute(self, context):
-        if self.mode == "LIGHT":
-            dark = False
-        elif self.mode == "DARK":
-            dark = True
-        else:
-            dark = not brand.is_dark(context)
-        try:
-            brand.apply_theme(context, dark=dark)
-        except Exception:
-            traceback.print_exc()
-            self.report({"ERROR"}, "Theme switch failed")
-            return {"CANCELLED"}
-        _style_view(context)
-        # Force every window/area to pick up preference theme colours.
-        wm = context.window_manager
-        screens = []
-        if wm is not None:
-            for window in wm.windows:
-                if window.screen is not None:
-                    screens.append(window.screen)
-        if context.screen is not None and context.screen not in screens:
-            screens.append(context.screen)
-        for screen in screens:
-            for area in screen.areas:
-                area.tag_redraw()
-        if hasattr(context.scene, "oform_status"):
-            context.scene.oform_status = "Dark theme" if dark else "Light theme"
-        self.report({"INFO"}, "Dark theme" if dark else "Light theme")
-        return {"FINISHED"}
-
-
 class OFORM_OT_preferences_hint(Operator):
-    """O-Form settings surface — avoids dumping users into Blender Preferences."""
+    """ARTO Model settings surface — avoids dumping users into Blender Preferences."""
 
     bl_idname = "oform.preferences_hint"
     bl_label = "Preferences"
-    bl_description = "O-Form theme and modelling preferences"
+    bl_description = "ARTO Model modelling preferences"
     bl_options = {"REGISTER"}
 
     def invoke(self, context, _event):
@@ -1681,18 +1617,12 @@ class OFORM_OT_preferences_hint(Operator):
         layout = self.layout
         layout.label(text=brand.PRODUCT + " preferences")
         layout.separator()
-        dark = brand.is_dark(context)
-        layout.operator(
-            "oform.toggle_theme",
-            text="Use Light Theme" if dark else "Use Dark Theme",
-        ).mode = "LIGHT" if dark else "DARK"
-        layout.separator()
         layout.label(text="Tools: top bar. Panels: 280 DIP.")
         layout.label(text="Ask: side panel + bottom bar. VCB in status.")
         layout.label(text="Shortcuts: Help menu.")
 
     def execute(self, context):
-        context.scene.oform_status = "Theme: use Window menu or status bar toggle"
+        context.scene.oform_status = "Ready"
         return {"FINISHED"}
 
 
@@ -1757,8 +1687,7 @@ def _draw_ask_overlay():
     if region is None or region.type != "WINDOW":
         return
     scene = context.scene
-    dark = brand.is_dark(context)
-    colors = brand.palette(dark)
+    colors = brand.palette()
     phase = ai.phase(scene)
     _name, pending_label = ai.pending(scene)
     measure = (getattr(scene, "oform_measure", "") or "").strip()
@@ -1781,7 +1710,7 @@ def _draw_ask_overlay():
     y = 16
     shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     # Opaque command chrome (no acrylic) — ColorTokens CommandChromeBrush.
-    fill_rgb = colors["surface"] if not dark else (31, 31, 31)
+    fill_rgb = colors["surface"]
     fill = (*[c / 255.0 for c in fill_rgb], 0.95)
     accent_rgb = colors["cad"] if cad_mode else colors["ai"]
     accent = (*[c / 255.0 for c in accent_rgb], 1.0)
@@ -1871,7 +1800,6 @@ class OFORM_OT_panel_pin(Operator):
 
 _SIDE_PANELS = (OFORM_PT_bim, OFORM_PT_properties, OFORM_PT_instructor, OFORM_PT_ask)
 _SHELL_OPS = (
-    OFORM_OT_toggle_theme,
     OFORM_OT_set_units,
     OFORM_OT_panel_pin,
     OFORM_OT_preferences_hint,
@@ -1880,7 +1808,7 @@ _SHELL_OPS = (
     OFORM_OT_ask_decline,
 )
 
-# Editors / UI modules O-Form does not ship. Classes are unregistered (removed),
+# Editors / UI modules ARTO Model does not ship. Classes are unregistered (removed),
 # not poll-disabled or region-hidden.
 _UNUSED_SPACE_TYPES = frozenset({
     "DOPESHEET_EDITOR",
@@ -1952,7 +1880,7 @@ def _unregister_ui_class(cls):
 
 
 def _remove_unused_ui():
-    """Unregister Blender UI that O-Form does not use (modeling shell only)."""
+    """Unregister Blender UI that ARTO Model does not use (modeling shell only)."""
     import sys
 
     for name in _UNUSED_BL_UI_MODULES:
@@ -2195,8 +2123,7 @@ def _style_view(context):
     if screen is None:
         return
     screen.show_statusbar = True
-    dark = brand.is_dark(context)
-    canvas = brand.palette(dark)["canvas"]
+    canvas = brand.palette()["canvas"]
     for area in screen.areas:
         if area.type == "PROPERTIES":
             _hide_properties_nav(context, area)
@@ -2296,11 +2223,8 @@ def _startup_scene():
     except Exception:
         pass
 
-    # Default to light paper (SketchUp); dark is one click in the status bar.
-    if "oform_dark" not in scene:
-        scene["oform_dark"] = False
     try:
-        brand.apply_theme(context, dark=brand.is_dark(context))
+        brand.apply_theme(context)
     except Exception:
         traceback.print_exc()
     if not bpy.app.background:

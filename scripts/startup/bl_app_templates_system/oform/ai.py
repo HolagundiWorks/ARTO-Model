@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""O-Draft-style Ask assistant for O-Form.
+"""O-Draft-style Ask assistant for ARTO Model.
 
 Thin UI, allow-listed tools, confirmation for mutating actions. The default
 matcher is keyword-based so the app works offline without a local LLM. When
@@ -44,8 +44,6 @@ TOOLS = (
     ToolSpec("tool_rectangle", "Switch to Rectangle", False, ("rectangle tool", "draw rectangle")),
     ToolSpec("tool_push_pull", "Switch to Push/Pull", False, ("push pull", "push/pull", "extrude")),
     ToolSpec("tool_move", "Switch to Move", False, ("move tool",)),
-    ToolSpec("theme_light", "Use the light theme", False, ("light theme", "light mode", "day mode")),
-    ToolSpec("theme_dark", "Use the dark theme", False, ("dark theme", "dark mode", "night mode")),
 )
 
 
@@ -149,12 +147,6 @@ def execute_tool(context, name, *, confirmed=False):
     if name == "zoom_extents":
         bpy.ops.oform.view(mode="EXTENTS")
         return True, "Zoomed to extents"
-    if name == "theme_light":
-        bpy.ops.oform.toggle_theme(mode="LIGHT")
-        return True, "Light theme"
-    if name == "theme_dark":
-        bpy.ops.oform.toggle_theme(mode="DARK")
-        return True, "Dark theme"
     if name.startswith("tool_"):
         op = getattr(bpy.ops.oform, name, None)
         if op is None:

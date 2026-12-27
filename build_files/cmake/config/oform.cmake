@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2011-2023 Blender Authors
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# O-Form modeling build.
+# ARTO Model modeling build.
 # Starts from Blender's lite configuration (no Cycles, compositor extras, or
 # video codecs) and keeps Wavefront OBJ so models can be exported.
 # glTF export ships as the Python add-on io_scene_gltf2.

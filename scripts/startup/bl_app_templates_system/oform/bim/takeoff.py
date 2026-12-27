@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -70,7 +70,7 @@ def _build_header(scene, state: str, levels: list, schedule: list) -> dict:
     tree = spatial.ensure_project(scene)
     drawing_id = suite_ids.ensure_drawing_id(scene)
     source = {
-        "app": "O-Form",
+        "app": "ARTO Model",
         "drawing": "(oform-model)",
         "drawing_id": drawing_id,
         "exported": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

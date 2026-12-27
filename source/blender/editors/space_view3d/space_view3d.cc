@@ -207,7 +207,7 @@ static SpaceLink *view3d_create(const ScrArea * /*area*/, const Scene *scene)
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
-  /* O-Form is modeling-only: do not create tool header, asset shelf, tool shelf,
+  /* ARTO Model is modeling-only: do not create tool header, asset shelf, tool shelf,
    * or sidebar regions (removed, not merely hidden). */
   const bool oform = STREQ(U.app_template, "oform");
   if (!oform) {

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -332,7 +332,7 @@ def _binary_note(path, label):
     if text is not None and _looks_like_dxf(text):
         return None
     return (
-        "{} is a binary {} file. O-Form reads OBJ, ASCII DXF, and IFC. "
+        "{} is a binary {} file. ARTO Model reads OBJ, ASCII DXF, and IFC. "
         "Save this drawing as DXF or OBJ and import that."
     ).format(os.path.basename(path), label)
 
@@ -461,7 +461,7 @@ class OFORM_OT_import_dwg(_Exchange):
 class OFORM_OT_export_dwg(_Exchange):
     bl_idname = "oform.export_dwg"
     bl_label = "Export DWG"
-    bl_description = "DWG is a binary AutoCAD file. O-Form writes DXF, which DWG editors open"
+    bl_description = "DWG is a binary AutoCAD file. ARTO Model writes DXF, which DWG editors open"
     bl_options = {"REGISTER"}
     filename_ext = ".dwg"
     filter_glob: StringProperty(default="*.dwg;*.dxf", options={"HIDDEN"})
@@ -494,7 +494,7 @@ class OFORM_OT_import_skp(_Exchange):
 class OFORM_OT_export_skp(_Exchange):
     bl_idname = "oform.export_skp"
     bl_label = "Export SketchUp"
-    bl_description = "SketchUp opens OBJ and DXF. O-Form writes DXF beside the chosen name"
+    bl_description = "SketchUp opens OBJ and DXF. ARTO Model writes DXF beside the chosen name"
     bl_options = {"REGISTER"}
     filename_ext = ".skp"
     filter_glob: StringProperty(default="*.skp;*.dxf", options={"HIDDEN"})

@@ -84,7 +84,7 @@ static SpaceLink *buttons_create(const ScrArea * /*area*/, const Scene * /*scene
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
-  /* Navigation bar (property tabs). O-Form's left pane is tools only — do not
+  /* Navigation bar (property tabs). ARTO Model's left pane is tools only — do not
    * create this region (removed, not hidden). */
   if (!STREQ(U.app_template, "oform")) {
     region = BKE_area_region_new();

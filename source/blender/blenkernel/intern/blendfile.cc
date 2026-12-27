@@ -1525,7 +1525,7 @@ UserDef *BKE_blendfile_userdef_from_defaults()
 
   /* Add-ons. */
   {
-    /* O-Form modeling defaults: no animation/BVH/pose/Cycles add-ons. */
+    /* ARTO Model modeling defaults: no animation/BVH/pose/Cycles add-ons. */
     const char *addons[] = {
         "io_curve_svg",
         "io_mesh_uv_layout",

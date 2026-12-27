@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Solid validation and Boolean operations for O-Form.
+"""Solid validation and Boolean operations for ARTO Model.
 
 Operands must be closed manifold shells. Failures raise ValueError with a
 safe message — callers must not corrupt source geometry.

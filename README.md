@@ -1,24 +1,24 @@
-# AORMS-Form
+# ARTO Model
 
 **Open Source. Built for Architects. Driven by Community.**
 
-AORMS-Form is the 3D modelling application in **AORMS Suite**, developed by [Human Centric Works](https://github.com/HolagundiWorks).
+ARTO Model is the 3D modelling application in the **ARTO** apps, developed by [Human Centric Works](https://github.com/HolagundiWorks).
 
 It is a **clone of [Blender](https://www.blender.org) 5.2.3 LTS**: the full source tree lives here as an independent repository. **No Blender upstream remote, merges, or synchronization** — see the [developer guide](docs/developer/architecture.md). The mesh kernel, `.blend` files, and internal build targets stay Blender’s. The product surface is push/pull solid modelling for architectural workflows—one active tool, a left tool pane, axis locks, and a measurements box.
 
 | | |
 | --- | --- |
-| Product | AORMS-Form |
+| Product | ARTO Model |
 | Category | 3D modelling |
-| Suite | AORMS Suite |
-| Related | AORMS-Hub, AORMS-Works, and AORMS-Mobile |
+| Family | ARTO |
+| Related | [ARTO Draft](https://github.com/HolagundiWorks/ARTO-Draft), [ARTO](https://github.com/HolagundiWorks/ARTO-Desktop), [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI) |
 | Developer | Human Centric Works · Hospet |
-| Repository | [github.com/HolagundiWorks/AORMS-Form](https://github.com/HolagundiWorks/AORMS-Form) |
+| Repository | [github.com/HolagundiWorks/ARTO-Model](https://github.com/HolagundiWorks/ARTO-Model) |
 | Branch | `main` |
 | Files | `.blend` (export: Wavefront OBJ, glTF) |
 | License | GNU GPL v2 or later ([LICENSE](LICENSE), [COPYING](COPYING)) |
 
-AORMS-Form is **not** affiliated with the Blender Foundation or with Trimble. It does not use SketchUp files, icons, or artwork. It includes a **native BIM engine** (classify, storeys, IFC4 import/export) that is **not** BlenderBIM/Bonsai and is **not** IFC-certified. It does **not** claim SketchUp file compatibility.
+ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It does not use SketchUp files, icons, or artwork. It includes a **native BIM engine** (classify, storeys, IFC4 import/export) that is **not** BlenderBIM/Bonsai and is **not** IFC-certified. It does **not** claim SketchUp file compatibility.
 
 ## Documentation
 
@@ -37,10 +37,10 @@ AORMS-Form is **not** affiliated with the Blender Foundation or with Trimble. It
 **Implemented**
 
 - Windows lite build target `make oform 2022b` → `oform.exe`
-- App template with the suite brand: Grove accent, Midnight ink, the suite mark on a Grove tile
+- App template with the ARTO look: light only, Carbon White and Blue, Noto Sans, the ARTO icon
 - SketchUp-aligned tools: Select, Eraser, Paint, Line, Freehand, Arc, Rectangle, Circle, Polygon, Push/Pull, Follow Me, Offset, Move, Rotate, Scale, Tape Measure, Protractor, Back Edges, Orbit, Pan, Zoom, Zoom Extents
 - Groups and Components (G / Ctrl+G, double-click to edit, Esc to close, Explode)
-- AORMS-Works-aligned shell: left tools + Properties/Ask side panels, light/dark toggle, Ask AI with Allow/Decline
+- Shell: left tools with Properties and Ask side panels; Ask AI with Allow or Decline
 - SketchUp-like canvas: solid paper, RGB axes, no ground grid
 - SketchUp-style keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, plus N/J/X/K/Shift+L/Ctrl+G)
 - Axis locks, typed measurements, basic inference (endpoint, midpoint, on edge, on face, axis)
@@ -57,19 +57,9 @@ AORMS-Form is **not** affiliated with the Blender Foundation or with Trimble. It
 
 ## Branding
 
-Follow the [AORMS Suite naming standards](https://github.com/HolagundiWorks/AORMS-Hub/blob/main/docs/ecosystem/BRANDING-STANDARDS.md) for product names and release copy.
-
-Identity module: `scripts/startup/bl_app_templates_system/oform/brand.py`.
-
-| Token | Value |
-| --- | --- |
-| Product | AORMS-Form |
-| Subtitle | Modeling |
-| Tagline | Push/pull solid modeling |
-| Suite | AORMS Suite |
-| Credit | Developed by Human Centric Works · Hospet |
-| Origin | A clone of Blender |
-| Accent | Grove `#166040` (white arcs; dark theme `#3FBF8A`); ink Midnight `#102C80` ([BRANDING.md](docs/BRANDING.md)) |
+ARTO Model follows [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI); see [docs/BRANDING.md](docs/BRANDING.md).
+The identity and theme are in `scripts/startup/bl_app_templates_system/oform/brand.py`. The template, build target and
+program file keep the name `oform`.
 
 ## Layout and tools
 
@@ -86,11 +76,11 @@ Lite config: `build_files/cmake/config/oform.cmake`.
 
 ## Build (Windows)
 
-Path must not contain spaces (`D:\AORMS-Form` recommended). From `cmd.exe`:
+Path must not contain spaces (`D:\ARTO-Model` recommended). From `cmd.exe`:
 
 ```
-git clone https://github.com/HolagundiWorks/AORMS-Form.git D:\AORMS-Form
-cd /d D:\AORMS-Form
+git clone https://github.com/HolagundiWorks/ARTO-Model.git D:\ARTO-Model
+cd /d D:\ARTO-Model
 make update
 make oform 2022b
 ```
@@ -109,7 +99,7 @@ Prints `OFORM_SELFTEST_OK` on success.
 
 ## License and attribution
 
-AORMS-Form is open source. As a modified Blender distribution it remains under the **GNU GPL, version 2 or later** (`GPL-2.0-or-later`). That is verified from `COPYING`, `doc/license/GPL-license.txt`, and source SPDX headers — not invented for branding.
+ARTO Model is open source. As a modified Blender distribution it remains under the **GNU GPL, version 2 or later** (`GPL-2.0-or-later`). That is verified from `COPYING`, `doc/license/GPL-license.txt`, and source SPDX headers — not invented for branding.
 
 | Document | Purpose |
 | --- | --- |

@@ -1,11 +1,11 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """IFC semantic sidecar on ShilpiDB (kinds 20–21).
 
 Shares ``drawing_id`` / slot with suite take-off (``takeoff.py``, kinds 1+3–8)
-so O-Draft / O-CoreOp / O-Form join on one identity. O-CoreOp take-off UI
+so O-Draft / O-CoreOp / ARTO Model join on one identity. O-CoreOp take-off UI
 ignores kinds 20–21; use ``takeoff.push_takeoff`` for BOQ import.
 """
 
@@ -79,7 +79,7 @@ def _header_doc(scene, state: str, counts: dict) -> dict:
     drawing_id = ensure_drawing_id(scene)
     office = project_office_id(scene)
     source = {
-        "app": "O-Form",
+        "app": "ARTO Model",
         "drawing_id": drawing_id,
         "building": tree["building"],
         "site": tree["site"],
@@ -127,7 +127,7 @@ def _element_doc(scene, obj) -> dict:
             "solid": stats["solid"],
         },
         "source": {
-            "app": "O-Form",
+            "app": "ARTO Model",
             "drawing_id": ensure_drawing_id(scene),
             "project_office_id": project_office_id(scene) or None,
         },

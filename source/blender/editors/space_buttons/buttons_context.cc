@@ -1353,7 +1353,7 @@ static void buttons_panel_context_draw(const bContext *C, Panel *panel)
 
 void buttons_context_register(ARegionType *art)
 {
-  /* O-Form draws its own pane header — do not register the Scene path/pin panel. */
+  /* ARTO Model draws its own pane header — do not register the Scene path/pin panel. */
   if (STREQ(U.app_template, "oform")) {
     return;
   }

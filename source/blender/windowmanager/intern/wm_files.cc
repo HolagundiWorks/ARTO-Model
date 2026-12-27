@@ -1176,7 +1176,7 @@ const char *WM_init_state_app_template_get()
   if (wm_init_state_app_template.override) {
     return wm_init_state_app_template.app_template;
   }
-  /* O-Form opens the modeling template unless --app-template sets another one.
+  /* ARTO Model opens the modeling template unless --app-template sets another one.
    * "--app-template default" still clears it, because that sets the override. */
   return "oform";
 }

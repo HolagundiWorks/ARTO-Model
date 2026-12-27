@@ -1,14 +1,14 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Minimal IFC4 SPF writer/reader for O-Form BIM (no IfcOpenShell required).
+"""Minimal IFC4 SPF writer/reader for ARTO Model BIM (no IfcOpenShell required).
 
 Exports tagged mesh products as ``IfcTriangulatedFaceSet`` under a standard
 spatial tree (Project → Site → Building → Storey). Import recreates meshes
 and restores ``oform_ifc_*`` properties.
 
-This is an O-Form native BIM engine — not BlenderBIM/Bonsai.
+This is an ARTO Model native BIM engine — not BlenderBIM/Bonsai.
 """
 
 from __future__ import annotations
@@ -99,11 +99,11 @@ def export_ifc(context, filepath: str) -> tuple[bool, str]:
 
     spf = _Spf()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-    app = "O-Form BIM Engine"
+    app = "ARTO Model BIM Engine"
 
     # --- Owner history / units / context ---
     org = spf.add("IFCORGANIZATION($,'Human Centric Works',$,$,$)")
-    person = spf.add("IFCPERSON($,$,'O-Form',$,$,$,$,$)")
+    person = spf.add("IFCPERSON($,$,'ARTO Model',$,$,$,$,$)")
     person_org = spf.add(
         "IFCPERSONANDORGANIZATION({},{},$)".format(spf.ref(person), spf.ref(org))
     )
@@ -297,7 +297,7 @@ def export_ifc(context, filepath: str) -> tuple[bool, str]:
         "ISO-10303-21;\n"
         "HEADER;\n"
         "FILE_DESCRIPTION(('ViewDefinition [CoordinationView_V2.0]'),'2;1');\n"
-        "FILE_NAME('{}','{}',('O-Form'),('Human Centric Works'),'{}','{}','');\n"
+        "FILE_NAME('{}','{}',('ARTO Model'),('Human Centric Works'),'{}','{}','');\n"
         "FILE_SCHEMA(('IFC4'));\n"
         "ENDSEC;\n"
         "DATA;\n"

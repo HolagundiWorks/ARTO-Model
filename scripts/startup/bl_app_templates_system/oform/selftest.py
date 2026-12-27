@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Headless mesh check for the O-Form tools.
+"""Headless mesh check for the ARTO Model tools.
 
 Run with:
   oform.exe --background --factory-startup --python selftest.py
@@ -126,7 +126,7 @@ def _prepare():
         bmesh.ops.delete(bm, geom=list(bm.verts), context="VERTS")
         bmesh.update_edit_mesh(obj.data)
     # Background mode does not create an undo stack until this runs.
-    result = bpy.ops.ed.undo_push(message="O-Form selftest")
+    result = bpy.ops.ed.undo_push(message="ARTO Model selftest")
     if "FINISHED" not in result:
         _fail("undo_push returned " + str(set(result)))
     return obj
@@ -267,14 +267,7 @@ def _run(obj):
     import ai as ask
     import brand
 
-    result = bpy.ops.oform.toggle_theme(True, mode="DARK")
-    if "FINISHED" not in result:
-        _fail("toggle_theme dark returned " + str(set(result)))
-    if not brand.is_dark(bpy.context):
-        _fail("dark theme flag not set")
-    result = bpy.ops.oform.toggle_theme(True, mode="LIGHT")
-    if "FINISHED" not in result:
-        _fail("toggle_theme light returned " + str(set(result)))
+    brand.apply_theme(bpy.context)
     phase, _msg = ask.propose(bpy.context, "model summary")
     if phase != "idle":
         _fail("ask summary should be idle, got " + phase)
@@ -531,7 +524,6 @@ def main():
         "explode",
         "enter_group",
         "exit_group",
-        "toggle_theme",
         "ask_submit",
         "boolean",
         "boolean_union",

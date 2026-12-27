@@ -1,4 +1,4 @@
-# O-Form tool glyphs: 20px art, 1.5px stroke, exported at 4x so the stroke stays sharp.
+# ARTO Model tool glyphs: 20px art, 1.5px stroke, exported at 4x so the stroke stays sharp.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
@@ -10,13 +10,13 @@ $Scale = 4.0
 $Size = [int]($Logical * $Scale)
 $Stroke = [single](1.5 * $Scale)
 
-$Ink = [System.Drawing.ColorTranslator]::FromHtml("#102C80")   # Midnight, the suite ink
+$Ink = [System.Drawing.ColorTranslator]::FromHtml("#161616")   # text
 $Red = [System.Drawing.ColorTranslator]::FromHtml("#E03C31")
 $Yellow = [System.Drawing.ColorTranslator]::FromHtml("#E8B923")
 $Grey = [System.Drawing.ColorTranslator]::FromHtml("#546B88")
 $Tan = [System.Drawing.ColorTranslator]::FromHtml("#C4A574")
 $Pink = [System.Drawing.ColorTranslator]::FromHtml("#E89AA8")
-$Green = [System.Drawing.ColorTranslator]::FromHtml("#166040")   # Grove
+$Green = [System.Drawing.ColorTranslator]::FromHtml("#198038")   # green
 $Blue = [System.Drawing.ColorTranslator]::FromHtml("#3B7DD8")
 
 function New-Canvas {

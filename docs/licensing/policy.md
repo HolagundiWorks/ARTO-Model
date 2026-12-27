@@ -1,12 +1,12 @@
-# AORMS-Form open-source licensing policy
+# ARTO Model open-source licensing policy
 
 **Status:** Repository evidence policy (not a formal legal opinion).  
-**Product:** AORMS-Form (AORMS Suite)  
-**Repository:** https://github.com/HolagundiWorks/AORMS-Form
+**Product:** ARTO Model (ARTO)  
+**Repository:** https://github.com/HolagundiWorks/ARTO-Model
 
 ## 1. Open-source commitment
 
-AORMS-Form is an open-source 3D modelling application. The project provides
+ARTO Model is an open-source 3D modelling application. The project provides
 transparent source code, community participation, and independently managed
 development and releases (no Blender upstream remote, merges, or sync).
 
@@ -18,11 +18,11 @@ Independence does **not** cancel license obligations for inherited code.
 | --- | --- |
 | `COPYING` | Points to `doc/license/GPL-license.txt`; Blender Foundation notice |
 | `doc/license/GPL-license.txt` | GNU GPL **Version 2**, June 1991 |
-| Widespread SPDX | `GPL-2.0-or-later` on Blender and AORMS-Form sources |
-| AORMS-Form template SPDX | `GPL-2.0-or-later` |
+| Widespread SPDX | `GPL-2.0-or-later` on Blender and ARTO Model sources |
+| ARTO Model template SPDX | `GPL-2.0-or-later` |
 | Packaged notice | `release/text/copyright.txt` states GPL v2 or later |
 
-**Documented arrangement:** AORMS-Form, as a modified Blender distribution, remains
+**Documented arrangement:** ARTO Model, as a modified Blender distribution, remains
 under the **GNU General Public License, version 2 or later**.
 
 Do **not** introduce a proprietary or GPL-incompatible license for inherited
@@ -33,7 +33,7 @@ reviewed.
 
 | File | Role |
 | --- | --- |
-| [`LICENSE`](../../LICENSE) | AORMS-Form project license statement + pointers |
+| [`LICENSE`](../../LICENSE) | ARTO Model project license statement + pointers |
 | [`COPYING`](../../COPYING) | Retained Blender convention pointer |
 | [`NOTICE`](../../NOTICE) | Attribution index |
 | [`THIRD_PARTY_LICENSES.md`](../../THIRD_PARTY_LICENSES.md) | Points to third-party inventory |
@@ -44,12 +44,12 @@ reviewed.
 
 ## 4. Copyright and branding
 
-- AORMS-Form branding identifies the **product**.  
+- ARTO Model branding identifies the **product**.  
 - It does **not** transfer ownership of inherited Blender or third-party code.  
 - Preserve original copyright and SPDX headers.  
-- Add AORMS-Form / Human Centric Works notices on original or clearly modified
-  AORMS-Form material (for example the `oform` app template).  
-- Do not imply AORMS-Form is an official Blender product.
+- Add ARTO Model / Human Centric Works notices on original or clearly modified
+  ARTO Model material (for example the `oform` app template).  
+- Do not imply ARTO Model is an official Blender product.
 
 ## 5. Distribution requirements
 

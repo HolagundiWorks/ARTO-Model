@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""O-Form application template.
+"""ARTO Model application template.
 
 Blender imports this as ``bl_app_templates_system.oform`` and calls ``register``
 inside ``RestrictBlend``, so this module must not touch ``bpy.context``.

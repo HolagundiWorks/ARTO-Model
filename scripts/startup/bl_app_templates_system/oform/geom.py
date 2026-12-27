@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Mesh edits for the O-Form tools.
+"""Mesh edits for the ARTO Model tools.
 
 Closed shapes drawn on a face split that face. The new inner face is selected
 so Push/Pull can extrude it.

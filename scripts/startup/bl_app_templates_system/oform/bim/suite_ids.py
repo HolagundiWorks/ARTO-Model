@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Shared suite identity for ShilpiDB take-off (O-Draft / O-CoreOp / O-Form).
+"""Shared suite identity for ShilpiDB take-off (O-Draft / O-CoreOp / ARTO Model).
 
 Ports ``SlotFor`` / ``MakeId`` from:
 - O-DRAFT ``crates/engine/src/cmd/takeoffrec.rs``
@@ -28,7 +28,7 @@ KIND_ROOM = 7
 KIND_SLAB = 8
 KIND_PDF_CHUNK = 9
 
-# O-Form IFC semantic sidecar (coexists; ignored by O-CoreOp take-off UI).
+# ARTO Model IFC semantic sidecar (coexists; ignored by O-CoreOp take-off UI).
 KIND_IFC_HEADER = 20
 KIND_IFC_ELEMENT = 21
 

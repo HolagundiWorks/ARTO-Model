@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""O-Form BIM engine — spatial structure, classification, IFC4 + ShilpiDB.
+"""ARTO Model BIM engine — spatial structure, classification, IFC4 + ShilpiDB.
 
 Native implementation (not BlenderBIM / Bonsai). Geometry stays in
 ``tools`` / ``geom``; this package adds IFC semantics, IFC4 files, and

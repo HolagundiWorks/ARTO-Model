@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Map O-Form IFC-tagged meshes → hcw-aqc-bridge take-off rows (mm).
+"""Map ARTO Model IFC-tagged meshes → hcw-aqc-bridge take-off rows (mm).
 
 Row JSON matches O-Draft ``bridge.export`` / O-CoreOp ``CadImporter`` payloads
 (see ``odraft-takeoff-records.json`` fixture). No plaster/paint/cost fields.
@@ -48,7 +48,7 @@ def item_n(global_id: str) -> int:
 
 
 def levels_from_storeys(storeys: list, *, default_height_m: float = 3.0) -> list:
-    """Build bridge ``levels[]`` from O-Form storeys (elevations in metres)."""
+    """Build bridge ``levels[]`` from ARTO Model storeys (elevations in metres)."""
     ordered = sorted(storeys or [], key=lambda s: float(s.get("elevation", 0.0)))
     if not ordered:
         return [

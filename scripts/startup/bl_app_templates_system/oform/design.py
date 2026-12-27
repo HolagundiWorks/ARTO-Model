@@ -1,13 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""O-Form design system — O-Draft WinUI Density + ColorTokens.
-
-Source of truth for chrome colours: ``brand`` (aligned with
-``O-DRAFT/apps/aad-winui/Themes/ColorTokens.xaml``).
-Sizing mirrors ``Density.cs`` / ``ControlTokens.xaml``.
-"""
+"""ARTO Model sizes and layout. Colours are in ``brand``."""
 
 from __future__ import annotations
 
@@ -69,7 +64,7 @@ SPACE_BASE = SPACE_SM
 RADIUS_CONTROL = CORNER_CONTROL
 RADIUS_PANEL = 8
 
-TYPE_UI = "Segoe UI"
+TYPE_UI = "Noto Sans"
 TYPE_MONO = "Consolas"
 
 # Width heuristics for dual PROPERTIES panes (px).
@@ -79,11 +74,9 @@ SIDE_PANEL_MIN_W = 120
 
 
 # ---------------------------------------------------------------------------
-# Tokens — brand / ColorTokens.xaml
+# Tokens — brand
 # ---------------------------------------------------------------------------
 
-FOG = brand.FOG
-SOFT = brand.SOFT
 WHITE = brand.WHITE
 INK = brand.INK
 MUTED = brand.MUTED
@@ -92,21 +85,11 @@ ACCENT = brand.ACCENT
 ACCENT_ON = brand.ACCENT_ON
 SELECT = brand.SELECT
 AI_ACCENT = brand.AI_ACCENT
-CANVAS_LIGHT = brand.CANVAS_LIGHT
-FOG_DARK = brand.FOG_DARK
-SOFT_DARK = brand.SOFT_DARK
-SURFACE_DARK = brand.SURFACE_DARK
-INK_DARK = brand.INK_DARK
-MUTED_DARK = brand.MUTED_DARK
-EDGE_DARK = brand.EDGE_DARK
-AI_ACCENT_DARK = brand.AI_ACCENT_DARK
-CANVAS_DARK = brand.CANVAS_DARK
-SELECT_DARK = brand.SELECT_DARK
 
 
-def tokens(dark: bool) -> dict:
-    """Chrome tokens for the active theme (O-Draft / brand palette)."""
-    p = brand.palette(dark)
+def tokens() -> dict:
+    """Chrome tokens."""
+    p = brand.palette()
     return {
         "app": p["fog"],
         "pane": p["panel"],
@@ -130,7 +113,7 @@ def tokens(dark: bool) -> dict:
 # Tool strip — O-Draft ToolCatalog order (MainWindow.ToolCatalog).
 # Draw, then Modify, then annotate. None is the group break.
 # Select and Push/Pull are the 3D tools O-Draft's 2D catalog does not have.
-# Text has no O-Form command, so it is omitted (same as a missing catalog id).
+# Text has no ARTO Model command, so it is omitted (same as a missing catalog id).
 # ---------------------------------------------------------------------------
 
 TOOL_STRIP = (

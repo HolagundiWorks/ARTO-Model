@@ -45,7 +45,7 @@ _stale_filename = ".~stale~"
 # See #71486 and follow up discussion on #151863.
 _addons_hidden_core = {
     "bl_pkg",
-    # O-Form modeling build: no BVH animation import.
+    # ARTO Model modeling build: no BVH animation import.
     "io_curve_svg",
     "io_mesh_uv_layout",
     "io_scene_fbx",

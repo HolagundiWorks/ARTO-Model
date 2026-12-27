@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -236,7 +236,7 @@ def main():
         if summary["slot"] != 6389047:
             _fail("slot {} != 6389047".format(summary["slot"]))
         src = summary["header"].get("source") or {}
-        if src.get("app") != "O-Form":
+        if src.get("app") != "ARTO Model":
             _fail("source.app")
         if src.get("project_office_id") != info["office"]:
             _fail("source.project_office_id")

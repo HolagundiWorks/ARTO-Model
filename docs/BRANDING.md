@@ -1,9 +1,26 @@
-# AORMS-Form branding
+# ARTO Model branding
 
-The current product name is **AORMS-Form**, the 3D modelling and BIM application in the **AORMS Suite**.
+The product is **ARTO Model**, the 3D modelling app of the ARTO apps. It was called AORMS-Form, and O-Form before that.
 
-- Naming and terminology: [AORMS branding and naming standards](https://github.com/HolagundiWorks/AORMS-Hub/blob/main/docs/ecosystem/BRANDING-STANDARDS.md).
-- Visual standards: [AORMS Suite brand guidelines](https://github.com/HolagundiWorks/AORMS-Hub/blob/main/docs/04-design/BRAND_GUIDELINES.md).
-- Tokens and artwork: [AORMS-UI](https://github.com/HolagundiWorks/AORMS-UI), including the Form mark in its brand assets.
+## Look
 
-Use the current names in documentation and release copy. Existing build targets, paths, file formats and legal notices are unchanged.
+It follows [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI). The values are those of ARTO-Desktop's
+[tokens.json](https://github.com/HolagundiWorks/ARTO-Desktop/blob/main/assets/design-tokens/tokens.json).
+
+- Light only. There is no dark theme.
+- Carbon White, with Carbon Blue `#0F62FE` for actions, selection and focus.
+- Noto Sans, bundled in the app template with its licence.
+- The ARTO icon, and the ARTO wordmark with "Model" on the splash.
+
+The theme is in `brand.py` of the app template. The names ARTO and its marks are covered by ARTO-Desktop's
+[trademark policy](https://github.com/HolagundiWorks/ARTO-Desktop/blob/main/TRADEMARK_POLICY.md).
+
+## Where it differs from the other ARTO apps
+
+Blender draws its own window, so the panes do not float or open under the pointer, the workspace has no rounded frame,
+and control heights follow Blender's scale rather than 28.
+
+## Names that did not change
+
+The template folder, build target and program are still `oform` and `oform.exe`, operators are `oform.*`, and file
+formats, project identifiers and legal notices are as they were.

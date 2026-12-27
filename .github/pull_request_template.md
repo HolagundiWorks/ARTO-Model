@@ -1,11 +1,11 @@
 ## Summary
 
-<!-- What changed and why (Myna3D product / docs / build). -->
+<!-- What changed and why (ARTO Model product / docs / build). -->
 
 ## Type
 
 - [ ] Documentation
-- [ ] Myna3D app template (`scripts/startup/bl_app_templates_system/oform/`)
+- [ ] ARTO Model app template (`scripts/startup/bl_app_templates_system/oform/`)
 - [ ] Build / CMake / packaging
 - [ ] Window manager / other C++
 - [ ] Other

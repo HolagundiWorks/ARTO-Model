@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -336,7 +336,7 @@ class OFORM_OT_bim_context_menu(Operator):
 class OFORM_OT_bim_export_ifc(Operator):
     bl_idname = "oform.bim_export_ifc"
     bl_label = "Export IFC…"
-    bl_description = "Export the BIM model as IFC4 (native O-Form writer)"
+    bl_description = "Export the BIM model as IFC4 (native ARTO Model writer)"
     bl_options = {"REGISTER"}
 
     filepath: StringProperty(subtype="FILE_PATH")

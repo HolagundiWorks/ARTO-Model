@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""IFC building-element taxonomy used by the O-Form BIM engine."""
+"""IFC building-element taxonomy used by the ARTO Model BIM engine."""
 
 from __future__ import annotations
 

@@ -1,9 +1,8 @@
-# AORMS-Form
+# ARTO Model
 
-AORMS-Form is the **planned** 3D modelling app of AORMS Suite: an independent clone of Blender 5.2.3 LTS with its own app template under `scripts/startup/bl_app_templates_system/oform/` (brand, icons, BIM tools). It is not built or shipped: no installer, not part of the suite builds.
+ARTO Model is the **planned** 3D modelling app of the ARTO apps: an independent clone of Blender 5.2.3 LTS with its own app template under `scripts/startup/bl_app_templates_system/oform/` (brand, icons, BIM tools). It is not built or shipped: no installer, not part of the suite builds.
 
 There is no upstream remote and no merge or sync from Blender.
 
 ## Pages
 - [[Working in this repository|Working-in-this-repository]]
-- [[AORMS Suite|The-Myna-suite]]

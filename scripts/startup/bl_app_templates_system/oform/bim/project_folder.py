@@ -1,10 +1,10 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """Open / bind an OSAS project folder created by O-Studio.
 
-Manifest ``osas.project.json`` links O-Draft, O-Form and ShilpiDB:
+Manifest ``osas.project.json`` links O-Draft, ARTO Model and ShilpiDB:
 same ``drawing_id``, ``project_ref``, and project-scoped ``shilpi/project.vdb``.
 """
 

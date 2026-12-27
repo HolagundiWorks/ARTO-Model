@@ -1,9 +1,1 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <title>O-Form</title>
-  <g fill="none" stroke="#000000" stroke-width="1.2" transform="translate(0.5 0.5) scale(0.077)">
-    <path d="M107 27A69 69 0 0 0 107 165"/>
-    <path d="M57 96A50 50 0 0 0 157 96"/>
-    <circle cx="107" cy="96" r="18.5"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 25 56 56"><path fill="#000000" d="M0 0H108V108H0Z"/><g fill="#FFFFFF" transform="translate(39 31) scale(.44)"><path d="M0 7C3.5 10.3 7 12 11.3 12C22.5 12 31 .1 42.7 .1C47 .1 51 2 53.7 5.2V22.6C51 19.4 47 17.5 42.7 17.5C31 17.5 22.5 29.4 11.3 29.4C7 29.4 3.5 27.7 0 24.4Z"/><path d="M68.2 101V68.5A31.8 33.4 0 0 0 4.6 68.5A31.8 33.4 0 0 0 56.7 94.2V86.4A26.2 28.3 0 0 1 10.2 68.5A26.2 28.3 0 0 1 62.6 68.5V101Z"/></g></svg>

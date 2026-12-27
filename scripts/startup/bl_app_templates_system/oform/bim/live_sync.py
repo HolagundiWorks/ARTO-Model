@@ -1,11 +1,11 @@
-# SPDX-FileCopyrightText: 2026 O-Form Authors
+# SPDX-FileCopyrightText: 2026 ARTO Model Authors
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Live sync between O-Form and the project ShilpiDB (shared with O-Draft / O-CoreOp).
+"""Live sync between ARTO Model and the project ShilpiDB (shared with O-Draft / O-CoreOp).
 
 Polls the take-off header ``source.exported`` timestamp. When another app writes
-a newer header, O-Form pulls IFC sidecar semantics. Local mesh edits debounce
+a newer header, ARTO Model pulls IFC sidecar semantics. Local mesh edits debounce
 into ``takeoff.push_coherent``.
 """
 
@@ -84,7 +84,7 @@ def _tick():
                 pass
 
         # Pull when another app published a newer complete header.
-        if exported and exported != _last_remote_exported and remote_app and remote_app != "O-Form":
+        if exported and exported != _last_remote_exported and remote_app and remote_app != "ARTO Model":
             from . import shilpi_ifc
 
             ok, msg = shilpi_ifc.pull_ifc(bpy.context)

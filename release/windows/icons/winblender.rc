@@ -25,10 +25,10 @@ BEGIN
       VALUE "FileVersion", BLEN_VER_RC_STR
       VALUE "ProductVersion", BLEN_VER_RC_STR
       VALUE "CompanyName", "Human Centric Works"
-      VALUE "FileDescription", "O-Form"
-      VALUE "LegalCopyright", "GPLv2 or later (O-Form / OSAS)"
+      VALUE "FileDescription", "ARTO Model"
+      VALUE "LegalCopyright", "GPLv2 or later (ARTO Model)"
       VALUE "OriginalFilename", "oform.exe"
-      VALUE "ProductName", "O-Form"
+      VALUE "ProductName", "ARTO Model"
     END
   END
   BLOCK "VarFileInfo"

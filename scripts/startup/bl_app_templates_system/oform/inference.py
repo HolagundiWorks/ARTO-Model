@@ -126,10 +126,6 @@ def ray_plane_intersect(origin, direction, plane: WorkingPlane):
     return origin + direction * t
 
 
-def plane_from_face(face):
-    return WorkingPlane(face.calc_center_median(), face.normal, "face")
-
-
 def ground_plane(z=0.0):
     return WorkingPlane(Vector((0.0, 0.0, z)), Vector((0.0, 0.0, 1.0)), "ground")
 

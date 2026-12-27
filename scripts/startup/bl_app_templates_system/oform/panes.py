@@ -33,6 +33,46 @@ _INK = (0.086, 0.086, 0.086, 1.0)
 _QUIET = (0.32, 0.32, 0.32, 1.0)
 _BLUE = (0.0, 0.263, 0.808, 1.0)
 
+# What the Tips pane says about each tool.
+_TIPS = {
+    'oform.tool_select': (
+        'Click = entity · Double = related · Triple = connected',
+        'Alt+1/2/3 · Shift extends · drag for window select',
+    ),
+    'oform.tool_line': (
+        'Click endpoints. Type a length and press Enter.',
+        'Arrows lock axes · Shift locks inference · Esc cancels',
+    ),
+    'oform.tool_move': (
+        'Base point → destination. Ctrl toggles copy.',
+        'After a copy: type 5x (external) or 3/ (internal) + Enter',
+    ),
+    'oform.tool_rotate': (
+        'Center → reference → destination. Ctrl copies.',
+        'After a copy: 8x or 6/ for circular arrays',
+    ),
+    'oform.tool_push_pull': (
+        'Click face, move or type distance. Ctrl copies face.',
+        'Double-click another face to repeat the last distance',
+    ),
+    'oform.tool_rectangle': (
+        'Two corners on the working plane.',
+        'Type width,depth (e.g. 4,6) then Enter',
+    ),
+    'oform.tool_circle': (
+        'Center then radius. Type 24s for segments first.',
+        'Shift locks inference · arrows lock axes',
+    ),
+    'oform.tool_tape': (
+        'Measure between points. Ctrl+second click = guide.',
+        'Edit → Delete Guides clears all guides',
+    ),
+    'oform.tool_eraser': (
+        'Click or drag over edges/faces to erase.',
+        'Ctrl softens · Shift hides edges',
+    ),
+}
+
 _open = ""  # The pane the pointer opened.
 _hot = ""  # The button under the pointer.
 _left_at = 0.0  # When the pointer left, while the pane waits to close.
@@ -132,7 +172,7 @@ def _tips(context):
 
     active = ui._active_tool(context)
     lines = [dict(ui._TOOLS).get(active, "Select")]
-    lines += list(ui.OFORM_PT_instructor._TIPS.get(active, ("See Help for shortcuts",)))
+    lines += list(_TIPS.get(active, ("See Help for shortcuts",)))
     return lines, ()
 
 

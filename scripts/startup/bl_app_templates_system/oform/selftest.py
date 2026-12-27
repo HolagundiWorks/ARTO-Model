@@ -263,14 +263,9 @@ def _run(obj):
     if bpy.data.objects.get(entity_name) is not None:
         _fail("explode left the component object behind")
 
-    # Theme + Ask (O-Draft shell).
-    import ai as ask
     import brand
 
     brand.apply_theme(bpy.context)
-    phase, _msg = ask.propose(bpy.context, "model summary")
-    if phase != "idle":
-        _fail("ask summary should be idle, got " + phase)
 
     # Multi-unit VCB parsing (' feet, " inches, mm, m).
     import units as units_mod
@@ -332,7 +327,7 @@ def _run(obj):
 
 
 def _run_bim():
-    """BIM engine: classify + IFC4 export/import round-trip."""
+    """IFC4 export and import round trip."""
     import os
     import tempfile
 
@@ -351,12 +346,12 @@ def _run_bim():
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     wall.select_set(True)
     bpy.context.view_layer.objects.active = wall
-    result = bpy.ops.oform.bim_classify()
-    if "FINISHED" not in result:
-        _fail("bim_classify returned " + str(set(result)))
-    ifc_class = bim_props.ifc_class_of(wall)
+    from bim import classify
+
+    ifc_class = classify.suggest_class(wall)
     if ifc_class not in {"IfcWall", "IfcBuildingElementProxy", "IfcSlab", "IfcColumn", "IfcBeam"}:
-        _fail("unexpected IFC class after classify: " + repr(ifc_class))
+        _fail("unexpected IFC class: " + repr(ifc_class))
+    bim_props.set_ifc_class(wall, ifc_class)
     path = os.path.join(tempfile.gettempdir(), "oform_bim_selftest.ifc")
     ok, message = ifc4.export_ifc(bpy.context, path)
     if not ok:
@@ -380,132 +375,6 @@ def _run_bim():
     except OSError:
         pass
 
-    # Suite identity + ShilpiDB take-off when binaries are available.
-    from bim import shilpi_client
-    from bim import suite_ids
-    from bim import takeoff
-
-    try:
-        suite_ids.assert_slot_vectors()
-    except AssertionError as exc:
-        _fail(str(exc))
-
-    if shilpi_client.find_program("shilpid"):
-        ok, message = takeoff.push_coherent(bpy.context)
-        if not ok:
-            _fail("suite push failed: " + message)
-        ok, message, summary = takeoff.pull_takeoff_summary(bpy.context)
-        if not ok:
-            _fail("take-off status failed: " + message)
-        if not summary or summary["header"].get("format") != "hcw-takeoff-shilpi":
-            _fail("take-off header missing or wrong format")
-
-
-def _run_wall_width():
-    """Standard wall widths and cut faces without hard triangulation."""
-    import bmesh
-
-    import bpy
-    import geom
-    from bim import thickness
-    from mathutils import Vector
-
-    near = thickness.nearest_standard(0.12)
-    if near[0] != "4.5" or not near[2]:
-        _fail("0.12 m should offer 4.5in, got " + str(near))
-    far = thickness.nearest_standard(0.60)
-    if far[2]:
-        _fail("0.60 m must stay outside the snap band")
-
-    bpy.ops.object.mode_set(mode="OBJECT")
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(12.0, 0.0, 0.0))
-    wall = bpy.context.view_layer.objects.active
-    wall.scale = (3.0, 0.12, 2.4)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bpy.context.view_layer.update()
-    info = thickness.inspect(wall)
-    if info["corner"] or info["axis"] != "Y" or not info["in_band"]:
-        _fail("straight wall inspect failed: " + str(info))
-    thickness.apply_mode(wall, "SNAP45")
-    bpy.context.view_layer.update()
-    width = thickness.inspect(wall)["width"]
-    if abs(width - thickness.WIDTH_4_5) > 0.005:
-        _fail("snapped width " + str(width))
-
-    mesh = bpy.data.meshes.new("LWall")
-    arm_x = bmesh.new()
-    bmesh.ops.create_cube(arm_x, size=1.0)
-    for vert in arm_x.verts:
-        vert.co.x = (vert.co.x + 0.5) * 2.0
-        vert.co.y = (vert.co.y + 0.5) * 0.11
-        vert.co.z = (vert.co.z + 0.5) * 2.0
-    arm_y = bmesh.new()
-    bmesh.ops.create_cube(arm_y, size=1.0)
-    for vert in arm_y.verts:
-        vert.co.x = (vert.co.x + 0.5) * 0.11
-        vert.co.y = (vert.co.y + 0.5) * 2.0
-        vert.co.z = (vert.co.z + 0.5) * 2.0
-    arm_x.to_mesh(mesh)
-    tmp = bpy.data.meshes.new("LArm")
-    arm_y.to_mesh(tmp)
-    arm_x.from_mesh(tmp)
-    arm_x.to_mesh(mesh)
-    arm_x.free()
-    arm_y.free()
-    corner = bpy.data.objects.new("LWall", mesh)
-    bpy.context.scene.collection.objects.link(corner)
-    if not thickness.is_corner(corner):
-        _fail("L wall should be detected as a corner")
-
-    cut = bmesh.new()
-    face = geom.add_polygon(
-        cut,
-        [
-            Vector((0, 0, 0)),
-            Vector((4, 0, 0)),
-            Vector((4, 0, 3)),
-            Vector((0, 0, 3)),
-        ],
-    )
-    geom.push_pull(cut, face, -0.2)
-    front = None
-    for item in cut.faces:
-        center = item.calc_center_median()
-        if abs(center.y) < 1e-4 and abs(item.normal.y) > 0.9:
-            front = item
-            break
-    if front is None:
-        _fail("wall front face missing")
-        return
-    win = geom.add_polygon(
-        cut,
-        [
-            Vector((0.5, 0, 0.8)),
-            Vector((1.5, 0, 0.8)),
-            Vector((1.5, 0, 2.0)),
-            Vector((0.5, 0, 2.0)),
-        ],
-    )
-    geom.push_pull(cut, win, -0.25)
-    hard = 0
-    for edge in cut.edges:
-        if not edge.is_valid or len(edge.link_faces) != 2:
-            continue
-        n0 = edge.link_faces[0].normal
-        n1 = edge.link_faces[1].normal
-        if n0.length < 1e-8 or n1.length < 1e-8:
-            continue
-        if n0.normalized().dot(n1.normalized()) < 0.999:
-            continue
-        if not edge.hide:
-            hard += 1
-    if hard:
-        _fail("coplanar cut edges still visible: " + str(hard))
-    open_e = sum(1 for edge in cut.edges if len(edge.link_faces) != 2)
-    if open_e:
-        _fail("through-cut left open edges: " + str(open_e))
-    cut.free()
-
 
 def main():
     import bpy
@@ -524,57 +393,29 @@ def main():
         "explode",
         "enter_group",
         "exit_group",
-        "ask_submit",
         "boolean",
         "boolean_union",
         "boolean_subtract",
         "boolean_intersect",
         "solid_inspect",
         "delete_selection",
-        "bim_ensure_project",
-        "bim_classify",
         "bim_export_ifc",
         "bim_import_ifc",
-        "bim_shilpi_connect",
-        "bim_shilpi_push",
-        "bim_shilpi_pull",
-        "bim_suite_push",
-        "bim_takeoff_status",
-        "bim_assign_storey",
-        "bim_inspect",
-        "bim_set_class",
-        "bim_map_to",
-        "bim_context_menu",
         "set_units",
-        "open_project",
-        "save_project_model",
-        "live_sync_toggle",
     ):
         if not hasattr(bpy.ops.oform, name):
             _fail("oform." + name + " was not registered")
-
-    import design
-
-    if not getattr(design, "BIM_TOOLBAR", None):
-        _fail("design.BIM_TOOLBAR missing")
-    for item in design.BIM_TOOLS:
-        idname, _label = item
-        op = idname.split(".", 1)[-1]
-        if not hasattr(bpy.ops.oform, op):
-            _fail("BIM toolbar op missing: " + idname)
 
     override = _override()
     if override is None:
         _prepare()
         _run(bpy.data.objects["Model"])
         _run_bim()
-        _run_wall_width()
     else:
         with override:
             obj = _prepare()
             _run(obj)
             _run_bim()
-            _run_wall_width()
     print("OFORM_SELFTEST_OK", flush=True)
     raise SystemExit(0)
 

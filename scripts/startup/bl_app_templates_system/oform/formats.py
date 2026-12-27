@@ -87,20 +87,6 @@ def _num(entity, code, index=0, default=0.0):
     return _as_float(values[index], default)
 
 
-def _points_from_codes(entity, codes):
-    count = max((len(entity["nums"].get(code, ())) for code in codes), default=0)
-    points = []
-    for index in range(count):
-        points.append(
-            (
-                _num(entity, codes[0], index),
-                _num(entity, codes[1], index),
-                _num(entity, codes[2], index) if len(codes) > 2 else 0.0,
-            )
-        )
-    return points
-
-
 def _circle(center, radius, segments, start=0.0, sweep=None):
     if radius <= 0.0:
         return []

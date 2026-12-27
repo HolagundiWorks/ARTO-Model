@@ -17,8 +17,8 @@ The theme is in `brand.py` of the app template. The names ARTO and its marks are
 
 ## Where it differs from the other ARTO apps
 
-Blender draws its own window, so the panes do not float or open under the pointer, the workspace has no rounded frame,
-and control heights follow Blender's scale rather than 28.
+Blender draws its own window, so the workspace has no rounded frame and control heights follow Blender's scale rather
+than 28. The Entity Info and Tips panes are drawn over the view to behave as ARTO Draft's do.
 
 ## Names that did not change
 

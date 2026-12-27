@@ -6,11 +6,11 @@ Research date: 2026-10-24. Sources: SketchUp QRC 2024 (Windows), [Tips and Trick
 
 | SketchUp | Role | ARTO Model mapping |
 | --- | --- | --- |
-| Large Tool Set (left) | Primary modelling tools, icon-only | Left PROPERTIES rail `_LARGE_TOOL_SET` |
+| Large Tool Set (left) | Primary modelling tools, icon-only | Tool column, `_LARGE_TOOL_SET` |
 | Status bar centre | Live tool prompt + modifiers | `oform_status` |
-| Measurements / VCB (status right) | Typed dims without clicking | `oform_measure` + on-canvas VCB chip |
-| Instructor tray | Active-tool how-to | **Instructor** panel |
-| Entity Info | Selection metrics / solid? | **Entity Info** panel |
+| Measurements / VCB (status right) | Typed dims without clicking | `oform_measure` |
+| Instructor tray | Active-tool how-to | **Tips** pane |
+| Entity Info | Selection metrics / solid? | **Entity Info** pane |
 | Face styles (X-Ray, Wire, Mono) | See through / diagnose | View → Face Style / `Ctrl+Shift+X` |
 
 Workspace advice from MasterSketchUp: enable Large Tool Set, memorize its shortcuts, use Styles (X-Ray) when Move needs a hidden reference.
@@ -34,7 +34,7 @@ Workspace advice from MasterSketchUp: enable Large Tool Set, memorize its shortc
 | Unhide all | `Shift+U` | `Shift+U` |
 | Hide | `Ctrl+H` / Home | `Ctrl+H` |
 | Hide rest of model (edit group) | `X` / `Ctrl+H` isolate | `Ctrl+Shift+H` |
-| Paste in place | `Shift+V` | `Shift+V` |
+| Paste in place | `Shift+V` | `Shift+V` or `Ctrl+V` |
 | Reverse faces | `Y` | `Y` |
 | Delete guides | custom `G` | `Ctrl+Shift+G` |
 | X-Ray / face style | `Alt+X` / `Ctrl+Shift+X` | `Ctrl+Shift+X` cycles |
@@ -51,7 +51,7 @@ Workspace advice from MasterSketchUp: enable Large Tool Set, memorize its shortc
 - **Reverse Faces**, **Delete Guides** (tagged edges)
 - **Face styles** Shaded / X-Ray / Wireframe / Monochrome
 - **Solid Trim** + Outer Shell (union)
-- **Instructor** + richer **Entity Info**
+- **Tips** and richer **Entity Info**
 - **Zoom Window**, **Previous View**
 - Help / overview docs updated
 
@@ -62,7 +62,7 @@ Workspace advice from MasterSketchUp: enable Large Tool Set, memorize its shortc
 - Soften/smooth Alt unsoften parity
 - Paint Ctrl/Shift match-replace materials
 - Non-destructive Procedural Solids (SketchUp 2025+)
-- DPI matrix QA for icon rail
+- DPI matrix QA for the tool column
 
 ## Practice checklist
 

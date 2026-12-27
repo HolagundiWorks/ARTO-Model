@@ -41,15 +41,6 @@ def object_is_solid(obj):
     return ok
 
 
-def _bm_from_object(obj, matrix=None):
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    if matrix is not None:
-        bm.transform(matrix)
-    bm.normal_update()
-    return bm
-
-
 def boolean_objects(context, obj_a, obj_b, operation):
     """
     Boolean two mesh objects into obj_a's mesh (in place).
@@ -169,91 +160,3 @@ def _restore_object_context(context, active, selected, mode):
             bpy.ops.object.mode_set(mode="OBJECT")
     except Exception:
         pass
-
-
-def boolean_edit_meshes(bm_target, bm_tool, operation):
-    """
-    Boolean two BMesh shells via temporary objects (lite build has no
-    bmesh.ops.boolean). Mutates bm_target on success.
-
-    Preserves the caller's edit-mode object so Push/Pull can keep using the
-    same BMesh wrapper afterwards.
-    """
-    import bpy
-
-    if not is_solid(bm_target) or not is_solid(bm_tool):
-        return False, "Both operands must be closed solids"
-    mode = {"UNION": "UNION", "DIFFERENCE": "DIFFERENCE", "INTERSECT": "INTERSECT"}.get(
-        operation
-    )
-    if mode is None:
-        return False, "Unknown Boolean operation"
-
-    edit_obj = bpy.context.edit_object
-    mesh_a = bpy.data.meshes.new("OFormBoolA")
-    mesh_b = bpy.data.meshes.new("OFormBoolB")
-    obj_a = bpy.data.objects.new("OFormBoolA", mesh_a)
-    obj_b = bpy.data.objects.new("OFormBoolB", mesh_b)
-    try:
-        # Flush edit bmesh into its mesh datablock before we leave edit mode.
-        if edit_obj is not None and edit_obj.mode == "EDIT":
-            try:
-                bmesh.update_edit_mesh(edit_obj.data)
-            except Exception:
-                pass
-        bm_target.to_mesh(mesh_a)
-        bm_tool.to_mesh(mesh_b)
-        mesh_a.update()
-        mesh_b.update()
-        col = bpy.context.scene.collection
-        col.objects.link(obj_a)
-        col.objects.link(obj_b)
-        ok, message = boolean_objects(bpy.context, obj_a, obj_b, operation)
-        if not ok:
-            return False, message
-        if len(obj_a.data.polygons) == 0:
-            return False, "Boolean produced an empty mesh"
-        # Write into the edit object first, then reload the wrapper from it.
-        if edit_obj is not None and edit_obj.type == "MESH":
-            try:
-                if getattr(edit_obj, "mode", "OBJECT") == "EDIT":
-                    bpy.ops.object.mode_set(mode="OBJECT")
-                # Replace geometry in place.
-                edit_mesh = edit_obj.data
-                edit_mesh.clear_geometry()
-                import bmesh as bmesh_mod
-
-                tmp = bmesh_mod.new()
-                tmp.from_mesh(obj_a.data)
-                tmp.to_mesh(edit_mesh)
-                tmp.free()
-                edit_mesh.update()
-                bpy.context.view_layer.objects.active = edit_obj
-                for obj in list(bpy.context.selected_objects):
-                    obj.select_set(obj == edit_obj)
-                edit_obj.select_set(True)
-                bpy.ops.object.mode_set(mode="EDIT")
-                bm_target.clear()
-                bm_target.from_edit_mesh(edit_mesh)
-                bm_target.normal_update()
-            except Exception as exc:
-                return False, "Boolean edit sync failed: " + str(exc)
-        else:
-            bm_target.clear()
-            bm_target.from_mesh(obj_a.data)
-            bm_target.normal_update()
-        if not bm_target.faces:
-            return False, "Boolean produced an empty mesh"
-        return True, message
-    finally:
-        for obj in (obj_a, obj_b):
-            try:
-                bpy.data.objects.remove(obj, do_unlink=True)
-            except Exception:
-                pass
-        for mesh in (mesh_a, mesh_b):
-            try:
-                if mesh.users == 0:
-                    bpy.data.meshes.remove(mesh)
-            except Exception:
-                pass

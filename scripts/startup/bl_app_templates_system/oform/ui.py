@@ -2,11 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Menus, sidebars, status bar, keymap, theme, Ask AI, and factory scene.
+"""Menus, status bar, keymap, theme and the starting window.
 
-Layout mirrors ARTO Draft: menu → left modelling tools + side pane → canvas →
-right BIM panel → status, with a fixed Ask strip over the viewport. Canvas is
-SketchUp-like (solid paper, axes, no ground grid).
+The window is a menu bar, the tool column on the left and one view. The side
+panes float on the view (panes.py).
 """
 
 import traceback
@@ -19,7 +18,6 @@ from bpy.app.handlers import persistent
 from bpy.props import EnumProperty, FloatVectorProperty, StringProperty
 from bpy.types import Menu, Operator, Panel
 
-import ai
 import brand
 import design
 
@@ -27,11 +25,7 @@ _DRAW = []
 _KEYMAPS = []
 _SAVED_KEYS = []
 _UI = False
-_ASK_HANDLERS = []
-# O-Draft Density: 32 DIP tool strip + 280 DIP side panel (see design.py).
-_SIDE_WIDTH = design.LEFT_STACK_RATIO
 _ICON_SCALE = design.ICON_SCALE
-_SIDE_MAX_RATIO = design.LEFT_STACK_MAX_RATIO
 
 
 # SketchUp Large Tool Set order (icon-only). Separators match the reference strip.
@@ -151,19 +145,8 @@ _TOOL_ICONS = {
     "oform.tool_pan": "VIEW_PAN",
     "oform.tool_zoom": "VIEWZOOM",
     "oform.tool_zoom_extents": "ZOOM_ALL",
-    # BIM toolbar
-    "oform.bim_classify": "OUTLINER_OB_MESH",
-    "oform.bim_set_class": "BOOKMARKS",
-    "oform.bim_assign_storey": "HOME",
-    "oform.bim_inspect": "INFO",
-    "oform.bim_suite_push": "EXPORT",
-    "oform.bim_takeoff_status": "FILE_TICK",
-    "oform.open_project": "FILE_FOLDER",
-    "oform.live_sync_toggle": "FILE_REFRESH",
     "oform.bim_export_ifc": "EXPORT",
     "oform.bim_import_ifc": "IMPORT",
-    "oform.bim_ensure_project": "NEWFOLDER",
-    "oform.bim_add_storey": "ADD",
 }
 
 
@@ -240,7 +223,6 @@ def _release_tool_icons():
 # SketchUp defaults + Reddit power-user mappings (U/Shift+U, Y, Shift+V, hide rest).
 _SHORTCUTS = (
     ("oform.cancel_command", "ESC", False, False),
-    ("oform.bim_context_menu", "RIGHTMOUSE", False, False),
     ("oform.tool_select", "SPACE", False, False),
     ("oform.tool_eraser", "E", False, False),
     ("oform.tool_paint", "B", False, False),
@@ -288,12 +270,6 @@ _SHORTCUTS = (
 _PLAIN_KEYS = {item[1] for item in _SHORTCUTS if not item[2] and not item[3]}
 
 
-def _operator_exists(idname):
-    category, name = idname.split(".", 1)
-    group = getattr(bpy.ops, category, None)
-    return group is not None and hasattr(group, name)
-
-
 def _view_item(layout, mode, text):
     operator = layout.operator("oform.view", text=text)
     operator.mode = mode
@@ -327,27 +303,6 @@ class OFORM_MT_file_export(Menu):
         layout.operator("oform.bim_export_ifc", text="IFC (.ifc, .ifczip)…")
 
 
-class OFORM_MT_file_shilpi(Menu):
-    """Suite sync lives under File, matching ARTO Draft's Database submenu."""
-
-    bl_idname = "OFORM_MT_file_shilpi"
-    bl_label = "Database"
-
-    def draw(self, _context):
-        layout = self.layout
-        layout.operator("oform.bim_shilpi_connect", text="Connect…")
-        layout.operator("oform.live_sync_toggle", text="Live Sync")
-        layout.separator()
-        layout.operator("oform.bim_suite_push", text="Push BIM + Take-off")
-        layout.operator("oform.bim_takeoff_push", text="Push Take-off")
-        layout.operator("oform.bim_takeoff_status", text="Take-off Status")
-        layout.operator("oform.bim_suite_list", text="List Take-offs")
-        layout.separator()
-        layout.operator("oform.bim_shilpi_push", text="Push IFC Sidecar")
-        layout.operator("oform.bim_shilpi_pull", text="Pull IFC Sidecar")
-        layout.operator("oform.bim_set_office_id", text="Project Id…")
-
-
 class OFORM_MT_file(Menu):
     bl_idname = "OFORM_MT_file"
     bl_label = "File"
@@ -362,7 +317,6 @@ class OFORM_MT_file(Menu):
         layout.separator()
         layout.menu("OFORM_MT_file_import", text="Import")
         layout.menu("OFORM_MT_file_export", text="Export")
-        layout.separator()
         layout.separator()
         layout.operator("wm.quit_blender", text="Quit")
 
@@ -442,25 +396,10 @@ class OFORM_MT_solids(Menu):
         )
 
 
-class OFORM_MT_bim_ifc_map(Menu):
-    bl_idname = "OFORM_MT_bim_ifc_map"
-    bl_label = "Map to IFC Component"
-
-    def draw(self, _context):
-        from bim import taxonomy
-
-        layout = self.layout
-        layout.label(text="Map selection to…")
-        layout.separator()
-        for key, label in taxonomy.ELEMENTS:
-            op = layout.operator("oform.bim_map_to", text=label)
-            op.ifc_class = key
-
-
-class OFORM_MT_bim_context(Menu):
+class OFORM_MT_entity(Menu):
     """Right-click menu for what is selected, as in SketchUp."""
 
-    bl_idname = "OFORM_MT_bim_context"
+    bl_idname = "OFORM_MT_entity"
     bl_label = "Entity"
 
     def draw(self, context):
@@ -475,22 +414,6 @@ class OFORM_MT_bim_context(Menu):
         layout.separator()
         layout.operator("oform.reverse_faces", text="Reverse Faces")
         layout.operator("oform.tool_zoom_extents", text="Zoom Extents")
-
-
-class OFORM_MT_bim(Menu):
-    bl_idname = "OFORM_MT_bim"
-    bl_label = "BIM"
-
-    def draw(self, _context):
-        layout = self.layout
-        layout.operator("oform.bim_ensure_project", text="Initialize Project")
-        layout.operator("oform.bim_add_storey", text="Add Storey…")
-        layout.separator()
-        layout.menu("OFORM_MT_bim_ifc_map", text="Map to IFC Component")
-        layout.operator("oform.bim_classify", text="Auto-Classify")
-        layout.operator("oform.bim_set_class", text="Set IFC Class…")
-        layout.operator("oform.bim_assign_storey", text="Assign to Active Storey")
-        layout.operator("oform.bim_inspect", text="Inspect Element")
 
 
 class OFORM_MT_camera(Menu):
@@ -561,26 +484,6 @@ class OFORM_MT_draw(Menu):
         layout.operator("oform.tool_arc", text="Arc", icon=_tool_icon("oform.tool_arc"))
         layout.operator("oform.tool_rectangle", text="Rectangle", icon=_tool_icon("oform.tool_rectangle"))
         layout.operator("oform.tool_polygon", text="Polygon", icon=_tool_icon("oform.tool_polygon"))
-
-
-class OFORM_MT_modify(Menu):
-    bl_idname = "OFORM_MT_modify"
-    bl_label = "Modify"
-
-    def draw(self, _context):
-        layout = self.layout
-        layout.operator("oform.tool_move", text="Move", icon=_tool_icon("oform.tool_move"))
-        layout.operator("oform.tool_rotate", text="Rotate", icon=_tool_icon("oform.tool_rotate"))
-        layout.operator("oform.tool_scale", text="Scale", icon=_tool_icon("oform.tool_scale"))
-        layout.operator("oform.tool_offset", text="Offset", icon=_tool_icon("oform.tool_offset"))
-        layout.separator()
-        layout.operator("oform.tool_push_pull", text="Push/Pull", icon=_tool_icon("oform.tool_push_pull"))
-        layout.operator("oform.tool_follow_me", text="Follow Me", icon=_tool_icon("oform.tool_follow_me"))
-        layout.separator()
-        layout.operator("oform.boolean_trim", text="Trim")
-        layout.operator("oform.tool_eraser", text="Erase", icon=_tool_icon("oform.tool_eraser"))
-        layout.separator()
-        layout.menu("OFORM_MT_solids", text="Solid")
 
 
 class OFORM_MT_tools(Menu):
@@ -710,12 +613,11 @@ class OFORM_MT_help(Menu):
             "Double-click a group to edit. Esc closes it.",
             "Select: click, double-click related, triple-click connected.",
             "Draw on a face to lock that working plane.",
-            "Ask: left panel. Allow or Decline confirms a change.",
             "Ctrl with Move, Rotate, or Push/Pull copies. Then 5x or 3/ and Enter.",
             "Shift locks inference. Arrows lock axes. Type a length and Enter.",
-            "Modify → Solid: Union, Subtract, Intersect, Outer Shell, Inspect.",
+            "Tools → Solid Tools: Union, Subtract, Intersect, Outer Shell, Inspect.",
             "Push/Pull: double-click a face to repeat the last distance.",
-            "Right-click the view to map the selection to an IFC component.",
+            "Right-click for the Entity menu: erase, hide, group, component.",
             "Units: Window → Units, or the status bar. VCB: 10'  6\"  100mm  2.5m",
         ):
             row = layout.row()
@@ -728,7 +630,6 @@ _MENUS = (
     OFORM_MT_camera,
     OFORM_MT_file_import,
     OFORM_MT_file_export,
-    OFORM_MT_file_shilpi,
     OFORM_MT_file,
     OFORM_MT_edit_hide,
     OFORM_MT_edit_group,
@@ -738,18 +639,15 @@ _MENUS = (
     OFORM_MT_view,
     OFORM_MT_draw,
     OFORM_MT_solids,
-    OFORM_MT_modify,
     OFORM_MT_tools,
-    OFORM_MT_bim_ifc_map,
-    OFORM_MT_bim_context,
-    OFORM_MT_bim,
+    OFORM_MT_entity,
     OFORM_MT_units,
     OFORM_MT_window,
     OFORM_MT_help_keys,
     OFORM_MT_help,
 )
 
-# O-Draft bar order, limited to the menus ARTO Model actually has.
+# SketchUp's bar order, limited to the menus ARTO Model actually has.
 _BAR_MENUS = (
     OFORM_MT_file,
     OFORM_MT_edit,
@@ -808,22 +706,10 @@ def _draw_about(self, _context):
 
 
 def _draw_properties_header(self, context):
-    # Modelling tool strip: no header chrome. Side / BIM panes: mark + product.
-    role = _props_role(context)
-    if role == "toolbar":
+    """The tool column has no header."""
+    if _is_toolbar_area(context.area):
         return
-    row = self.layout.row(align=True)
-    try:
-        row.template_icon(icon_value=brand.icon_id(), scale=1.4)
-    except Exception:
-        pass
-    if role == "bim":
-        row.label(text="BIM")
-        return
-    row.label(text=brand.PRODUCT)
-    subtitle = row.row()
-    subtitle.enabled = False
-    subtitle.label(text=brand.SUBTITLE)
+    self.layout.label(text=brand.PRODUCT)
 
 
 def _active_tool(context):
@@ -886,12 +772,6 @@ def register_properties():
     scene.oform_status = StringProperty(name="ARTO Model Status", default="Select a tool")
     scene.oform_measure = StringProperty(name="ARTO Model Measure", default="")
     scene.oform_tool = StringProperty(name="ARTO Model Tool", default="")
-    scene.oform_ask = StringProperty(
-        name="Ask",
-        description="Natural-language request",
-        default="",
-        options={"TEXTEDIT_UPDATE"},
-    )
     scene.oform_color = FloatVectorProperty(
         name="ARTO Model Color",
         size=3,
@@ -904,7 +784,7 @@ def register_properties():
 
 def unregister_properties():
     scene = bpy.types.Scene
-    for name in ("oform_status", "oform_measure", "oform_tool", "oform_ask", "oform_color"):
+    for name in ("oform_status", "oform_measure", "oform_tool", "oform_color"):
         if hasattr(scene, name):
             delattr(scene, name)
 
@@ -981,19 +861,8 @@ def _addon_has_tools():
     return False
 
 
-def _addon_has_cancel():
-    addon = bpy.context.window_manager.keyconfigs.addon
-    if addon is None:
-        return False
-    for keymap in addon.keymaps:
-        for kmi in keymap.keymap_items:
-            if kmi.idname == "oform.cancel_command" and kmi.type == "ESC":
-                return True
-    return False
-
-
 def _ensure_esc_cancel(addon):
-    """Bind Esc → cancel and right-click → BIM when the tool keymap already exists."""
+    """Bind Esc → cancel when the tool keymap already exists."""
     _deactivate_conflicts()
     for name, space in (("Window", "EMPTY"), ("3D View", "VIEW_3D")):
         keymap = addon.keymaps.new(name=name, space_type=space, region_type="WINDOW")
@@ -1003,14 +872,8 @@ def _ensure_esc_cancel(addon):
             kmi.idname == "oform.cancel_command" and kmi.type == "ESC"
             for kmi in keymap.keymap_items
         )
-        has_bim = any(
-            kmi.idname == "oform.bim_context_menu" and kmi.type == "RIGHTMOUSE"
-            for kmi in keymap.keymap_items
-        )
         if not has_esc:
             keymap.keymap_items.new("oform.cancel_command", "ESC", "PRESS")
-        if not has_bim:
-            keymap.keymap_items.new("oform.bim_context_menu", "RIGHTMOUSE", "PRESS")
 
 
 def _setup_keymap():
@@ -1108,11 +971,6 @@ def _close_extra_areas(context):
             return
 
 
-def _area_width(context):
-    area = getattr(context, "area", None)
-    return int(getattr(area, "width", 0) or 0)
-
-
 def _ui_scale():
     """Blender pixel scale (DPI and the Interface UI Scale preference)."""
     try:
@@ -1138,48 +996,10 @@ def _is_toolbar_area(area):
     return 0 < width <= int(150 * _ui_scale()) and height > width * 3
 
 
-def _props_role(context):
-    """Return 'toolbar' | 'side' | 'bim' for the current PROPERTIES area.
-
-    Shell: menu bar, then a tool row, then [side panel | canvas | BIM panel].
-    """
-    area = getattr(context, "area", None)
-    screen = getattr(context, "screen", None)
-    if area is None or screen is None or area.type != "PROPERTIES":
-        return None
-    if _is_toolbar_area(area):
-        return "toolbar"
-    views = [item for item in screen.areas if item.type == "VIEW_3D"]
-    canvas = max(views, key=lambda item: item.width) if views else None
-    if canvas is not None and area.x >= canvas.x + canvas.width - 8:
-        return "bim"
-    return "side"
-
-
-def _poll_tool_strip(context):
-    """The modelling toolbar is the window top bar, not a side column."""
-    _ = context
-    return False
-
-
-def _poll_bim_panel(context):
-    """Right PROPERTIES pane = BIM panel."""
-    return _props_role(context) == "bim"
-
-
-def _poll_side_panel(context):
-    """Left PROPERTIES pane = Entity Info / Ask / Instructor."""
-    return _props_role(context) == "side"
-
-
 def _tool_button(layout, context, idname):
     """20px glyph. The tile fills only while hovered or while the tool is active."""
     active = _active_tool(context)
-    hover = ""
-    window_manager = getattr(context, "window_manager", None)
-    if window_manager is not None:
-        hover = window_manager.get("oform_tool_hover", "") or ""
-    filled = idname == active or idname == hover
+    filled = idname == active
     custom = _tool_icon_value(idname)
     kwargs = {"text": "", "depress": filled, "emboss": filled}
     if custom:
@@ -1195,69 +1015,6 @@ def _group_divider(layout):
         layout.separator(factor=1.0, type="LINE")
     except (TypeError, ValueError):
         layout.separator(factor=0.6)
-
-
-def note_toolbar_pointer(context, event):
-    """Remember which tool tile is under the pointer so its background can fill."""
-    window_manager = getattr(context, "window_manager", None)
-    window = getattr(context, "window", None)
-    screen = getattr(window, "screen", None) if window is not None else None
-    if window_manager is None or screen is None:
-        return
-    hit = ""
-    if event.type in {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE", "LEFTMOUSE"}:
-        hit = _toolbar_hit(screen, event.mouse_x, event.mouse_y)
-    previous = window_manager.get("oform_tool_hover", "") or ""
-    if hit == previous:
-        return
-    window_manager["oform_tool_hover"] = hit
-    for area in screen.areas:
-        if _is_toolbar_area(area):
-            area.tag_redraw()
-
-
-def _toolbar_hit(screen, mouse_x, mouse_y):
-    """Operator id under the pointer, or ''."""
-    area = None
-    for candidate in screen.areas:
-        if not _is_toolbar_area(candidate):
-            continue
-        if (
-            candidate.x <= mouse_x < candidate.x + candidate.width
-            and candidate.y <= mouse_y < candidate.y + candidate.height
-        ):
-            area = candidate
-            break
-    if area is None:
-        return ""
-    unit = 20.0 * _ui_scale()
-    button = unit * _ICON_SCALE
-    divider = unit * (6.0 / 20.0)
-    margin = unit * 0.4
-    x = area.x + margin
-    for item in design.TOOL_STRIP:
-        if item is None:
-            x += divider
-            continue
-        if x <= mouse_x < x + button:
-            return item[0]
-        x += button
-    return ""
-
-
-def _draw_strip_items(column, items, context, *, active=""):
-    """Tool groups separated by a thin line. Tiles fill on hover."""
-    _ = active
-    for item in items:
-        if item is None:
-            _group_divider(column)
-            continue
-        idname, _label = item
-        row = column.row(align=True)
-        row.alignment = "CENTER"
-        row.scale_x = _ICON_SCALE
-        row.scale_y = _ICON_SCALE
-        _tool_button(row, context, idname)
 
 
 def _draw_tool_bar(layout, context):
@@ -1279,20 +1036,8 @@ def _draw_tool_bar(layout, context):
         group = []
 
 
-def _draw_tool_strip(layout, context):
-    """Vertical fallback. The live toolbar is `_draw_tool_bar` on the top bar."""
-    column = layout.column(align=False)
-    _draw_strip_items(column, design.TOOL_STRIP, context)
-
-
-def _draw_bim_strip(layout, context):
-    """Vertical BIM strip (same 20px targets as the modelling strip)."""
-    column = layout.column(align=False)
-    _draw_strip_items(column, design.BIM_TOOLBAR, context)
-
-
 class OFORM_PT_tool_bar(Panel):
-    """Icon row under the menu bar, spanning the window."""
+    """The tool column on the left."""
 
     bl_idname = "OFORM_PT_tool_bar"
     bl_space_type = "PROPERTIES"
@@ -1304,315 +1049,13 @@ class OFORM_PT_tool_bar(Panel):
 
     @classmethod
     def poll(cls, context):
-        return _props_role(context) == "toolbar"
+        return _is_toolbar_area(context.area)
 
     def draw(self, context):
         _draw_tool_bar(self.layout, context)
 
 
-class OFORM_PT_large_tool_set(Panel):
-    """ARTO Draft-style vertical modelling tool strip (left)."""
-
-    bl_idname = "OFORM_PT_large_tool_set"
-    bl_space_type = "PROPERTIES"
-    bl_region_type = "WINDOW"
-    bl_context = "scene"
-    bl_label = "Tools"
-    bl_order = 0
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _poll_tool_strip(context)
-
-    def draw(self, context):
-        _draw_tool_strip(self.layout, context)
-
-
-class OFORM_PT_bim_toolbar(Panel):
-    """Legacy icon strip — superseded by the right BIM panel."""
-
-    bl_idname = "OFORM_PT_bim_toolbar"
-    bl_space_type = "PROPERTIES"
-    bl_region_type = "WINDOW"
-    bl_context = "scene"
-    bl_label = "BIM Tools"
-    bl_order = 0
-    bl_options = {"HIDE_HEADER", "DEFAULT_CLOSED"}
-
-    @classmethod
-    def poll(cls, context):
-        return False
-
-    def draw(self, context):
-        _ = context
-        _draw_bim_strip(self.layout, context)
-
-
-_NAV_PANELS = (OFORM_PT_tool_bar, OFORM_PT_large_tool_set, OFORM_PT_bim_toolbar)
-
-
-class OFORM_PT_properties(Panel):
-    bl_idname = "OFORM_PT_properties"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_label = "Properties"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = 14
-
-    def draw(self, context):
-        import groups
-        import solids
-
-        layout = self.layout
-        obj = groups.context_object(context, create=False)
-        entity = groups.get_entity(context)
-        col = layout.column(align=True)
-        col.label(text="Context: " + (obj.name if obj else "—"))
-        col.label(text="Depth: {}".format(groups.context_depth(context)))
-        if entity is not None:
-            col.label(text="Entity: " + entity.name)
-            col.label(text="Kind: " + groups.kind_of(entity))
-            if entity.type == "MESH":
-                col.label(
-                    text="Solid: yes" if solids.object_is_solid(entity) else "Solid: no"
-                )
-        else:
-            col.label(text="Entity: (none)")
-            if obj is not None and obj.type == "MESH" and obj.mode == "EDIT":
-                import bmesh
-
-                bm = bmesh.from_edit_mesh(obj.data)
-                faces = [f for f in bm.faces if f.select]
-                edges = [e for e in bm.edges if e.select]
-                verts = [v for v in bm.verts if v.select]
-                col.label(text="Faces {} · Edges {} · Verts {}".format(
-                    len(faces), len(edges), len(verts)
-                ))
-                if len(faces) == 1:
-                    area = faces[0].calc_area()
-                    col.label(text="Area: {:.4f}".format(area))
-                if len(edges) == 1:
-                    col.label(text="Length: {:.4f}".format(edges[0].calc_length()))
-        layout.separator()
-        layout.operator("oform.make_group", text="Make Group", icon="GROUP")
-        layout.operator("oform.explode", text="Explode")
-        row = layout.row(align=True)
-        row.operator("oform.enter_group", text="Edit")
-        row.operator("oform.exit_group", text="Close")
-        layout.operator("oform.hide_rest", text="Hide Rest of Model")
-
-
-class OFORM_PT_instructor(Panel):
-    """SketchUp Instructor-style tip for the active tool (status-bar companion)."""
-
-    bl_idname = "OFORM_PT_instructor"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_label = "Tips"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = 14
-
-    _TIPS = {
-        "oform.tool_select": (
-            "Click = entity · Double = related · Triple = connected",
-            "Alt+1/2/3 · Shift extends · drag for window select",
-        ),
-        "oform.tool_line": (
-            "Click endpoints. Type length + Enter.",
-            "Arrows lock axes · Shift locks inference · Esc cancels",
-        ),
-        "oform.tool_move": (
-            "Base point → destination. Ctrl toggles copy.",
-            "After a copy: type 5x (external) or 3/ (internal) + Enter",
-        ),
-        "oform.tool_rotate": (
-            "Center → reference → destination. Ctrl copies.",
-            "After a copy: 8x or 6/ for circular arrays",
-        ),
-        "oform.tool_push_pull": (
-            "Click face, move or type distance. Ctrl copies face.",
-            "Double-click another face to repeat the last distance",
-        ),
-        "oform.tool_rectangle": (
-            "Two corners on the working plane.",
-            "Type width,depth (e.g. 4,6) then Enter",
-        ),
-        "oform.tool_circle": (
-            "Center then radius. Type 24s for segments first.",
-            "Shift locks inference · arrows lock axes",
-        ),
-        "oform.tool_tape": (
-            "Measure between points. Ctrl+second click = guide.",
-            "Edit → Delete Guides clears all guides",
-        ),
-        "oform.tool_eraser": (
-            "Click or drag over edges/faces to erase.",
-            "Ctrl softens · Shift hides edges",
-        ),
-    }
-
-
-    def draw(self, context):
-        layout = self.layout
-        active = _active_tool(context)
-        label = dict(_TOOLS).get(active, "Select")
-        layout.label(text=label, icon=_tool_icon(active))
-        tips = self._TIPS.get(active)
-        if tips:
-            for line in tips:
-                row = layout.row()
-                row.enabled = False
-                row.label(text=line)
-        else:
-            custom = None
-            try:
-                import tools as tools_mod
-
-                custom = tools_mod._TOOL_DESCRIPTIONS.get(active)
-            except Exception:
-                pass
-            row = layout.row()
-            row.enabled = False
-            row.label(text=custom or "See Help for shortcuts")
-        layout.separator()
-        layout.label(text="Power tips")
-        for line in (
-            "Measurements takes a typed value at any time",
-            "Groups isolate geometry; components stay linked",
-            "Hide Rest (Ctrl+Shift+H) while editing a group",
-        ):
-            row = layout.row()
-            row.enabled = False
-            row.label(text=line)
-
-
-class OFORM_PT_ask(Panel):
-    bl_idname = "OFORM_PT_ask"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_label = "Ask"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = 14
-
-    def draw(self, context):
-        layout = self.layout
-        scene = context.scene
-        layout.label(text=ai.CHANNEL_LABEL + " — type here")
-        layout.prop(scene, "oform_ask", text="")
-        layout.operator("oform.ask_submit", text="Ask", depress=False)
-        phase = ai.phase(scene)
-        _name, label = ai.pending(scene)
-        if phase == "confirm" and label:
-            box = layout.box()
-            box.label(text=label)
-            row = box.row(align=True)
-            row.operator("oform.ask_allow", text="Allow")
-            row.operator("oform.ask_decline", text="Decline")
-        history = ai._history(scene)
-        if history:
-            layout.separator()
-            layout.label(text="Recent")
-            for item in history[-6:]:
-                role = item.get("role", "")
-                text = item.get("text", "")
-                line = layout.row()
-                line.enabled = False
-                prefix = "You: " if role == "user" else "AI: "
-                line.label(text=(prefix + text)[:64])
-
-
-class OFORM_PT_bim(Panel):
-    """BIM spatial structure + element typing — right panel."""
-
-    bl_idname = "OFORM_PT_bim"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_label = "BIM"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = 14
-
-    def draw(self, context):
-        from bim import props as bim_props
-        from bim import quantities
-        from bim import spatial
-        from bim import taxonomy
-
-        layout = self.layout
-        scene = context.scene
-        tree = spatial.project_snapshot(scene)
-        if not tree["initialized"]:
-            layout.operator("oform.bim_ensure_project", text="Initialize BIM Project")
-            layout.separator()
-        col = layout.column(align=True)
-        col.label(text=tree["project"])
-        muted = col.row()
-        muted.enabled = False
-        muted.label(text="{} · {}".format(tree["site"], tree["building"]))
-        layout.separator()
-        layout.label(text="Storey: " + tree["active_storey"])
-        for storey in tree["storeys"][:8]:
-            op = layout.operator(
-                "oform.bim_set_storey",
-                text="{} ({:.1f} m)".format(storey["name"], storey["elevation"]),
-                depress=storey["name"] == tree["active_storey"],
-            )
-            op.storey = storey["name"]
-        layout.operator("oform.bim_add_storey", text="Add Storey…")
-        layout.separator()
-        layout.menu("OFORM_MT_bim_ifc_map", text="Map to IFC Component")
-        layout.operator("oform.bim_classify", text="Auto-Classify")
-        layout.operator("oform.bim_set_class", text="Set IFC Class…")
-        layout.operator("oform.bim_assign_storey", text="Assign to Storey")
-        tip = layout.row()
-        tip.enabled = False
-        tip.label(text="Right-click view · BIM menu")
-        obj = context.view_layer.objects.active
-        if obj is not None and obj.type == "MESH":
-            layout.separator()
-            ifc_class = bim_props.ifc_class_of(obj) or "(untyped)"
-            layout.label(text=obj.name)
-            layout.label(text="IFC: " + taxonomy.label_of(ifc_class))
-            storey = bim_props.storey_of(obj) or "—"
-            layout.label(text="Storey: " + storey)
-            stats = quantities.mesh_stats(obj)
-            layout.label(
-                text="V {:.3f} · A {:.3f}".format(stats["volume"], stats["area"])
-            )
-        layout.separator()
-        layout.operator("oform.bim_export_ifc", text="Export IFC…")
-        layout.operator("oform.bim_import_ifc", text="Import IFC…")
-
-
-class OFORM_PT_takeoff(Panel):
-    """Take-off sync with a project folder and its database."""
-
-    bl_idname = "OFORM_PT_takeoff"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_label = "Take-off sync"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = 14
-
-    def draw(self, context):
-        layout = self.layout
-        scene = context.scene
-        layout.label(text="Suite take-off (ARTO Draft / ARTO)")
-        layout.operator("oform.open_project", text="Open Project Folder…")
-        layout.operator("oform.bim_shilpi_connect", text="Connect Database")
-        layout.operator("oform.bim_suite_push", text="Push BIM + Take-off")
-        layout.operator("oform.bim_takeoff_status", text="Take-off Status")
-        layout.operator("oform.live_sync_toggle", text="Toggle Live Sync")
-        layout.operator("oform.bim_suite_list", text="List Drawings")
-        layout.operator("oform.bim_set_office_id", text="Project Id…")
-        tip = layout.row()
-        tip.enabled = False
-        root = str(scene.get("oform_project_root", "") or "")
-        did = str(scene.get("oform_drawing_id", "") or "")
-        if root:
-            tip.label(text="project · drawing " + (did[:8] if did else "?"))
-        else:
-            tip.label(text=("drawing " + did[:8]) if did else "open project or push to mint id")
+_NAV_PANELS = (OFORM_PT_tool_bar,)
 
 
 class OFORM_OT_preferences_hint(Operator):
@@ -1630,8 +1073,8 @@ class OFORM_OT_preferences_hint(Operator):
         layout = self.layout
         layout.label(text=brand.PRODUCT + " preferences")
         layout.separator()
-        layout.label(text="Tools: top bar. Panels: 280 DIP.")
-        layout.label(text="Ask: left pane + bottom bar. VCB in status.")
+        layout.label(text="Tools: left column. Entity Info and Tips: top right.")
+        layout.label(text="Measurements: status bar.")
         layout.label(text="Shortcuts: Help menu.")
 
     def execute(self, context):
@@ -1639,160 +1082,9 @@ class OFORM_OT_preferences_hint(Operator):
         return {"FINISHED"}
 
 
-class OFORM_OT_ask_submit(Operator):
-    bl_idname = "oform.ask_submit"
-    bl_label = "Ask"
-    bl_options = {"REGISTER"}
-
-    def execute(self, context):
-        text = getattr(context.scene, "oform_ask", "") or ""
-        _phase, message = ai.propose(context, text)
-        context.scene.oform_ask = ""
-        context.scene.oform_status = message.split("\n")[0][:80]
-        for area in context.screen.areas:
-            area.tag_redraw()
-        return {"FINISHED"}
-
-
-class OFORM_OT_ask_allow(Operator):
-    bl_idname = "oform.ask_allow"
-    bl_label = "Allow"
-    bl_options = {"REGISTER", "UNDO"}
-
-    def execute(self, context):
-        _phase, message = ai.allow(context)
-        context.scene.oform_status = message.split("\n")[0][:80]
-        for area in context.screen.areas:
-            area.tag_redraw()
-        return {"FINISHED"}
-
-
-class OFORM_OT_ask_decline(Operator):
-    bl_idname = "oform.ask_decline"
-    bl_label = "Decline"
-    bl_options = {"REGISTER"}
-
-    def execute(self, context):
-        _phase, message = ai.decline(context)
-        context.scene.oform_status = message
-        for area in context.screen.areas:
-            area.tag_redraw()
-        return {"FINISHED"}
-
-
-def _draw_ask_overlay():
-    """ARTO Draft command chrome: bottom-centre Ask bar (2 px top accent) or CAD/VCB.
-
-    Ask text entry lives in the Ask pane; this overlay mirrors the WinUI
-    fixed AI strip (COMMAND_BAR.md) for confirm / VCB / idle cue.
-    """
-    try:
-        import blf
-        import gpu
-        from gpu_extras.batch import batch_for_shader
-    except ImportError:
-        return
-
-    context = bpy.context
-    if context.area is None or context.area.type != "VIEW_3D":
-        return
-    region = context.region
-    if region is None or region.type != "WINDOW":
-        return
-    scene = context.scene
-    colors = brand.palette()
-    phase = ai.phase(scene)
-    _name, pending_label = ai.pending(scene)
-    measure = (getattr(scene, "oform_measure", "") or "").strip()
-
-    # Channel: AI (top accent) vs CAD/VCB (left CadChannelBrush edge).
-    cad_mode = bool(measure) and not (phase == "confirm" and pending_label)
-    if phase == "confirm" and pending_label:
-        label = "Ask:  " + pending_label + "  — Allow / Decline in the Ask pane"
-        top_accent = True
-    elif measure:
-        label = "VCB  " + measure
-        top_accent = False
-    else:
-        label = ai.CHANNEL_LABEL + "  type in the Ask pane  ·  /… in Measurements"
-        top_accent = True
-
-    width = min(design.ASK_BAR_MAX_DIP, max(280, region.width - 48))
-    height = design.ASK_BAR_HEIGHT
-    x = (region.width - width) * 0.5
-    y = 16
-    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
-    # Opaque command chrome (no acrylic) — ColorTokens CommandChromeBrush.
-    fill_rgb = colors["surface"]
-    fill = (*[c / 255.0 for c in fill_rgb], 0.95)
-    accent_rgb = colors["cad"] if cad_mode else colors["ai"]
-    accent = (*[c / 255.0 for c in accent_rgb], 1.0)
-    verts = (
-        (x, y), (x + width, y), (x + width, y + height), (x, y + height),
-    )
-    batch = batch_for_shader(shader, "TRI_FAN", {"pos": verts})
-    gpu.state.blend_set("ALPHA")
-    shader.bind()
-    shader.uniform_float("color", fill)
-    batch.draw(shader)
-    if top_accent:
-        # 2 px top accent — O-Draft AI channel.
-        accent_verts = (
-            (x, y + height - 2),
-            (x + width, y + height - 2),
-            (x + width, y + height),
-            (x, y + height),
-        )
-    else:
-        # 2 px left CadChannelBrush — O-Draft CAD channel.
-        accent_verts = (
-            (x, y),
-            (x + 2, y),
-            (x + 2, y + height),
-            (x, y + height),
-        )
-    shader.uniform_float("color", accent)
-    batch_for_shader(shader, "TRI_FAN", {"pos": accent_verts}).draw(shader)
-    gpu.state.blend_set("NONE")
-
-    font_id = 0
-    blf.size(font_id, 12)
-    blf.color(font_id, *[c / 255.0 for c in colors["ink"]], 1.0)
-    blf.position(font_id, x + 14, y + (height - 12) * 0.5, 0)
-    blf.draw(font_id, label[:72])
-
-
-def _ensure_ask_overlay():
-    if bpy.app.background:
-        return None
-    if _ASK_HANDLERS:
-        return None
-    try:
-        handle = bpy.types.SpaceView3D.draw_handler_add(
-            _draw_ask_overlay, (), "WINDOW", "POST_PIXEL"
-        )
-        _ASK_HANDLERS.append(handle)
-    except Exception:
-        traceback.print_exc()
-    return None
-
-
-def _remove_ask_overlay():
-    while _ASK_HANDLERS:
-        handle = _ASK_HANDLERS.pop()
-        try:
-            bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
-        except Exception:
-            pass
-
-
-_SIDE_PANELS = (OFORM_PT_bim, OFORM_PT_takeoff, OFORM_PT_properties, OFORM_PT_instructor, OFORM_PT_ask)
 _SHELL_OPS = (
     OFORM_OT_set_units,
     OFORM_OT_preferences_hint,
-    OFORM_OT_ask_submit,
-    OFORM_OT_ask_allow,
-    OFORM_OT_ask_decline,
 )
 
 # Editors / UI modules ARTO Model does not ship. Classes are unregistered (removed),
@@ -1952,8 +1244,6 @@ def _hide_empty_view_regions(context, area):
         _apply_view_region_flags(space)
 
 
-
-
 def _hide_properties_nav(context, area):
     """Hide an empty Properties navigation bar if a leftover layout still has one."""
     window = context.window
@@ -2071,7 +1361,7 @@ def _startup_scene():
         except (TypeError, ValueError):
             pass
 
-    # Keep the O-Draft-style bottom command bar (units · VCB) visible.
+    # Keep the status bar (units, measurements) visible.
     try:
         context.screen.show_statusbar = True
     except Exception:
@@ -2083,15 +1373,9 @@ def _startup_scene():
         traceback.print_exc()
     if not bpy.app.background:
         _close_extra_areas(context)
-        if design.shell_enabled():
-            import shell_v2
-
-            bpy.app.timers.register(shell_v2.open_workspace, first_interval=0.05)
-            bpy.app.timers.register(shell_v2.open_workspace, first_interval=0.4)
-        else:
-            bpy.app.timers.register(_open_nav, first_interval=0.05)
-            # Second pass after the window has a real pixel size (avoids a full-width rail).
-            bpy.app.timers.register(_open_nav, first_interval=0.35)
+        bpy.app.timers.register(_open_nav, first_interval=0.05)
+        # Second pass after the window has a real pixel size (avoids a full-width rail).
+        bpy.app.timers.register(_open_nav, first_interval=0.35)
     _style_view(context)
     if hasattr(scene, "oform_tool"):
         scene.oform_tool = "oform.tool_select"
@@ -2099,40 +1383,6 @@ def _startup_scene():
             "Click to select · Alt+1/2/3 · Esc closes groups"
         )
         scene.oform_measure = ""
-    if hasattr(scene, "oform_ask"):
-        scene.oform_ask = ""
-    scene["oform_ask_phase"] = "idle"
-    scene["oform_ask_history"] = "[]"
-
-
-def _shell_layout(screen):
-    """Return (None, side, view3d, bim). The tool row is not a side dock."""
-    props = sorted(
-        [a for a in screen.areas if a.type == "PROPERTIES" and not _is_toolbar_area(a)],
-        key=lambda a: a.x,
-    )
-    views = [a for a in screen.areas if a.type == "VIEW_3D"]
-    view = max(views, key=lambda a: a.width) if views else None
-    side = None
-    bim = None
-    if view is not None:
-        left = [a for a in props if a.x + a.width <= view.x + 8]
-        right = [a for a in props if a.x >= view.x + view.width - 8]
-        side = max(left, key=lambda a: a.width) if left else None
-        bim = max(right, key=lambda a: a.width) if right else None
-    if side is None and props:
-        side = props[0]
-    if bim is None and len(props) >= 2 and props[-1] is not side:
-        bim = props[-1]
-    if bim is not None and side is not None and bim.as_pointer() == side.as_pointer():
-        bim = None
-    return None, side, view, bim
-
-
-def _shell_trio(screen):
-    """Compat: (tool_strip, side_panel, view3d) — ignores BIM rail."""
-    tools, side, view, _bim = _shell_layout(screen)
-    return tools, side, view
 
 
 def _close_area(context, window, screen, area):
@@ -2180,20 +1430,6 @@ def _swap_adjacent_areas(context, window, screen, a, b):
         return False
 
 
-def _split_horizontal(context, window, screen, area, factor):
-    region = next((r for r in area.regions if r.type == "WINDOW"), None)
-    ov = {"window": window, "screen": screen, "area": area}
-    if region is not None:
-        ov["region"] = region
-    before = {a.as_pointer() for a in screen.areas}
-    with context.temp_override(**ov):
-        result = bpy.ops.screen.area_split(direction="HORIZONTAL", factor=factor)
-    if "FINISHED" not in result:
-        return None
-    created = [a for a in screen.areas if a.as_pointer() not in before]
-    return created[0] if created else None
-
-
 def _peel_toolbar(context, window, screen, view):
     """Put the tool column on the left of the canvas."""
     width = max(int(getattr(view, "width", 0) or getattr(window, "width", 0) or 1600), 600)
@@ -2231,8 +1467,8 @@ def _split_vertical(context, window, screen, area, factor):
     return created[0] if created else None
 
 
-def _split_odraft_shell(context, screen, window):
-    """[tool row] over one canvas. The side panes float on it (panes.py)."""
+def _split_shell(context, screen, window):
+    """[tool column] beside one view. The side panes float on it (panes.py)."""
     if not _collapse_to_single_view3d(context, screen, window):
         return False
     view = next((a for a in screen.areas if a.type == "VIEW_3D"), None)
@@ -2252,7 +1488,7 @@ def _shell_needs_rebuild(screen, window):
 
 
 def _open_nav():
-    """Shell: tools on the top bar over one canvas."""
+    """Lay out the window: tool column and view."""
     try:
         context = bpy.context
         window = context.window
@@ -2260,9 +1496,9 @@ def _open_nav():
             return 0.2
         screen = window.screen
         if _shell_needs_rebuild(screen, window):
-            if not _split_odraft_shell(context, screen, window):
+            if not _split_shell(context, screen, window):
                 _collapse_to_single_view3d(context, screen, window)
-                _split_odraft_shell(context, screen, window)
+                _split_shell(context, screen, window)
         _use_scene_context(screen)
         _style_view(context)
         for area in screen.areas:
@@ -2347,28 +1583,16 @@ def register():
     from bl_ui.space_view3d import VIEW3D_HT_header
 
     _remove_unused_ui()
-    if design.shell_enabled():
-        import shell_v2
-
-        shell_v2.register()
-        _swap(TOPBAR_MT_editor_menus, "draw", _draw_menus)
-        _swap(TOPBAR_HT_upper_bar, "draw", shell_v2.draw_topbar)
-        _swap(PROPERTIES_HT_header, "draw", shell_v2.draw_properties_header)
-        _swap(WM_MT_splash, "draw", _draw_splash)
-        _swap(WM_MT_splash_about, "draw", _draw_about)
-        _swap(VIEW3D_HT_header, "draw", shell_v2.draw_view3d_header)
-        _swap(STATUSBAR_HT_header, "draw", shell_v2.draw_status)
-    else:
-        for cls in list(_NAV_PANELS) + list(_SIDE_PANELS):
-            if not getattr(cls, "is_registered", False):
-                bpy.utils.register_class(cls)
-        _swap(TOPBAR_MT_editor_menus, "draw", _draw_menus)
-        _swap(TOPBAR_HT_upper_bar, "draw", _draw_topbar)
-        _swap(PROPERTIES_HT_header, "draw", _draw_properties_header)
-        _swap(WM_MT_splash, "draw", _draw_splash)
-        _swap(WM_MT_splash_about, "draw", _draw_about)
-        _swap(VIEW3D_HT_header, "draw", _draw_view3d_header)
-        _swap(STATUSBAR_HT_header, "draw", _draw_status)
+    for cls in _NAV_PANELS:
+        if not getattr(cls, "is_registered", False):
+            bpy.utils.register_class(cls)
+    _swap(TOPBAR_MT_editor_menus, "draw", _draw_menus)
+    _swap(TOPBAR_HT_upper_bar, "draw", _draw_topbar)
+    _swap(PROPERTIES_HT_header, "draw", _draw_properties_header)
+    _swap(WM_MT_splash, "draw", _draw_splash)
+    _swap(WM_MT_splash_about, "draw", _draw_about)
+    _swap(VIEW3D_HT_header, "draw", _draw_view3d_header)
+    _swap(STATUSBAR_HT_header, "draw", _draw_status)
     if not bpy.app.background and not bpy.app.timers.is_registered(_keep_tool_running):
         bpy.app.timers.register(_keep_tool_running, first_interval=0.3, persistent=True)
     if _load_post not in bpy.app.handlers.load_post:
@@ -2389,18 +1613,14 @@ def unregister():
         handlers.load_post.remove(_load_post)
     if _load_factory in handlers.load_factory_startup_post:
         handlers.load_factory_startup_post.remove(_load_factory)
-    _remove_ask_overlay()
     _remove_keymap()
     panes.unregister()
     mesh_cache.unregister()
     while _DRAW:
         cls, name, original = _DRAW.pop()
         setattr(cls, name, original)
-    if design.shell_enabled():
-        import shell_v2
 
-        shell_v2.unregister()
-    for cls in reversed(list(_SIDE_PANELS) + list(_NAV_PANELS)):
+    for cls in reversed(_NAV_PANELS):
         if getattr(cls, "is_registered", False):
             bpy.utils.unregister_class(cls)
     for cls in reversed(_SHELL_OPS):

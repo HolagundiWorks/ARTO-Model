@@ -2,43 +2,24 @@
 
 ARTO Model is the 3D modelling application in the **ARTO** apps. It is built for focused solid modelling: draw on faces, push and pull, measure as you go.
 
-The product UI is moving to a **single ARTO Model design system** (architecture-first chrome, SketchUp-like direct modelling, Blender-class geometry underneath)—not a mix of Blender and SketchUp interfaces. See [UI redesign audit](../developer/ui-redesign-audit.md).
-
-**Principle:** Open Source. Built for Architects. Driven by Community.
-
-## Status
-
-| Area | Status |
-| --- | --- |
-| Windows desktop lite build (`oform.exe`) | Implemented |
-| Modelling template (single view, left tool pane) | Implemented |
-| SketchUp-aligned draw / edit / measure / view tools | Implemented |
-| Headless mesh selftest | Implemented |
-| Groups, Components, Make Component (G) | Implemented |
-| Plane-aware drawing, inference guides, click-count selection | Implemented |
-| Solid Boolean union / subtract / intersect | Implemented |
-| Full perpendicular / intersection inference suite | Partial (axis, parallel, from-point, face plane) |
-| macOS / Linux product builds | Not verified as product targets |
-| SketchUp `.skp` | Not supported / not claimed |
-| BIM / IFC4 | Native engine: classify, storeys, IFC I/O; the earlier local take-off exchange is documented [separately](../developer/suite-takeoff.md) |
-| Ask AI | Keyword channel + optional external ask command |
+It follows SketchUp's layout, tools and keys. There is nothing for sculpting, rendering or animation.
 
 ARTO Model is **not** affiliated with the Blender Foundation or Trimble. It does not use SketchUp files, icons, or artwork.
 
-## Workspace
+## The window
 
-On launch, ARTO Model opens an editable mesh named `Model` in edit mode. Tab does not leave edit mode. The shell follows the same pattern as **ARTO Draft**: menus, left tools/side panels, solid canvas, status bar, and an Ask channel.
+ARTO Model opens a model ready to draw in.
 
-- **Menus:** File, Edit, View, Camera, Draw, Tools, Solids, BIM, Window, Help  
-- **Right-click** in the 3D view opens the **BIM** menu — map the selection to an IFC component (Wall, Slab, Door, …). Edit-mode faces are promoted to a component first.  
-- **Left pane:** SketchUp-style Large Tool Set (icon rail, incl. Solid Union / Subtract / Intersect), Properties (context / groups), Ask (AI)  
-- **View:** Perspective, Z-up, RGB axes, **no ground grid** — solid white paper like SketchUp  
-- **Theme:** light only, with a white canvas  
-- **Ask:** Left Ask panel (type there). On-canvas strip only for VCB while measuring or pending Allow/Decline — not a fake text field  
-- **Status:** Tool hint, theme toggle, **VCB** measurements, Human Centric Works · Hospet  
+- **Menus:** File, Edit, View, Camera, Draw, Tools, Window, Help.
+- **Left:** the Large Tool Set, in two columns.
+- **Top right:** Entity Info and Tips. Point at an icon to open its pane; Entity Info stays open while something is
+  selected with the Select tool.
+- **Bottom:** what the tool expects, the model unit, and Measurements.
+- **Right-click:** the Entity menu (Erase, Hide, Make Component, Make Group, Edit Group, Explode, Reverse Faces,
+  Zoom Extents).
+- **View:** light only, a white canvas with the red, green and blue axes and no ground grid.
 
-**Navigation:** Middle mouse orbit, Shift+middle mouse pan, mouse wheel zoom.  
-**Camera menu:** Top, Front, Right, Iso, perspective, parallel, zoom extents.
+Middle mouse orbits, Shift+middle mouse pans and the wheel zooms.
 
 ## Tools and shortcuts
 
@@ -71,30 +52,29 @@ Defaults follow [SketchUp’s keyboard shortcuts](https://help.sketchup.com/en/d
 | Make Component | G |
 | Make Group | Ctrl+G |
 | Delete | Delete |
+| Select All / None | Ctrl+A / Ctrl+T |
+| Cut / Copy / Paste in place | Ctrl+X / Ctrl+C / Ctrl+V |
+| Undo / Redo / Save | Ctrl+Z / Ctrl+Y / Ctrl+S |
 
 **Groups and components**
 
 - Select geometry, then **G** (component) or **Ctrl+G** (group).  
-- Click a group/component to select it; **Move** / **Rotate** / **Scale** transform the whole entity.  
+- Click a group or component to select it; **Move** / **Rotate** / **Scale** transform the whole entity.  
 - **Double-click** a group or component to edit inside it.
 - **Esc** cancels the active command: clears in-progress points/VCB first, then selection / group edit, then returns to Select.
-- **Right-click** opens BIM → **Map to IFC Component** (or Auto-Classify / Assign Storey).
-- **Edit → Explode** merges the selection into the current context.  
+- **Edit → Group → Explode** merges the selection into the current context.
 - Components share a mesh definition; **Instance Component** places another linked copy.
 
-**Selection (SketchUp-style)**
+**Selection**
 
-- **Single-click** — **point** (endpoint) if close, else **line** (edge); face only in the open interior. Groups/components still select as entities.
-- **Double-click** — the **face**.
-- **Triple-click** — all **connected faces**.
-- Hover shows Endpoint / Midpoint / On Edge / On Face snap tips while selecting or drawing.
-- Keyboard alternatives: **Alt+1** (point/line) / **Alt+2** (face) / **Alt+3** (connected). Shift/Ctrl extends; drag for window/crossing.
-- **Delete** removes the current selection (faces / edges / verts, or a selected group/component). The root Model cannot be deleted.
+- **Click** takes a corner or edge when the pointer is near one, otherwise the face. A group or component is taken whole.
+- **Double-click** takes the face and its edges.
+- **Triple-click** takes everything connected.
+- Shift or Ctrl adds to the selection; drag for a window or crossing selection; Delete erases it.
+- Snap labels (Endpoint, Midpoint, On Edge, On Face) show while selecting and drawing.
 
-**Solids**
-
-- Select two closed mesh solids in Object mode (active = target / keep). Run **Solid Union / Subtract / Intersect** from the bottom of the left tool rail, the **Solids** menu, or Properties → Solids.  
-- **Inspect Solid** (Properties or Solids menu) reports whether the active mesh is a closed manifold. Failed Booleans leave sources unchanged.
+**Solids** — Select two closed solids and use **Tools → Solid Tools**: Trim, Union, Subtract, Intersect, Outer Shell
+and Inspect. A Boolean that fails leaves both solids as they were.
 
 **Modifiers (SketchUp-style)**
 
@@ -114,11 +94,10 @@ Arrow keys during a tool lock axes: Right = X (red), Left = Y (green), Up = Z (b
 
 **Offset** — Offsets every edge of the face evenly (inset).
 
-**Power-user shortcuts** — `U` / `Shift+U` unhide last/all · `Ctrl+H` hide · `Ctrl+Shift+H` hide rest of model · `Y` reverse faces · `Shift+V` paste in place · `Ctrl+C` copy · `Ctrl+Shift+G` delete guides · `Ctrl+Shift+X` face style · `W` zoom window · `[` previous view.
+**More keys** — `U` / `Shift+U` unhide last / all · `Ctrl+H` hide · `Ctrl+Shift+H` hide the rest of the model · `Y`
+reverse faces · `Ctrl+Shift+G` delete guides · `Ctrl+Shift+X` face style · `W` zoom window · `[` previous view.
 
-See the [SketchUp case study](sketchup-case-study.md) for research sources and the full mapping.
-
-Ctrl+Z and Ctrl+S remain available.
+The [SketchUp case study](sketchup-case-study.md) records the research behind these.
 
 ## Inference and working planes
 
@@ -128,9 +107,9 @@ Starting a draw on a face locks that face as the **working plane**; further poin
 
 | Format | Role |
 | --- | --- |
-| `.blend` | Native save / open |
-| Wavefront OBJ | Export (enabled in the lite build) |
-| glTF | Export via the `io_scene_gltf2` Python add-on |
+| `.blend` | Save and open |
+| OBJ, DXF, IFC4 (`.ifc`, `.ifczip`) | Import and export from the File menu |
+| `.dwg`, `.skp` | Not read or written. These menu items only take a DXF renamed to that extension, and export a DXF |
 
 ## More documentation
 

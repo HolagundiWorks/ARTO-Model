@@ -492,12 +492,6 @@ class _Tool:
     def _event(self, context, event):
         # Clicks / moves outside the 3D view must reach the status bar, menus,
         # and side toolbars (theme toggle, units, BIM strip, etc.).
-        try:
-            import ui as oform_ui
-
-            oform_ui.note_toolbar_pointer(context, event)
-        except Exception:
-            pass
         if event.type in {
             "LEFTMOUSE",
             "RIGHTMOUSE",
@@ -543,7 +537,7 @@ class _Tool:
         if event.type == "ESC" and event.value == "PRESS":
             return self._cancel_command(context)
         if event.type == "RIGHTMOUSE" and event.value == "PRESS":
-            # Right-click opens the BIM menu (map selection → IFC). Esc cancels.
+            # Right-click opens the entity menu. Esc cancels.
             had_state = (
                 bool(getattr(self, "_points", None))
                 or self._anchor is not None
@@ -559,12 +553,9 @@ class _Tool:
                 set_preview([])
                 _measure(context, "")
             try:
-                bpy.ops.wm.call_menu(name="OFORM_MT_bim_context")
+                bpy.ops.wm.call_menu(name="OFORM_MT_entity")
             except RuntimeError:
-                try:
-                    bpy.ops.oform.bim_context_menu("INVOKE_DEFAULT")
-                except RuntimeError:
-                    pass
+                pass
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and not event.ctrl and not event.alt:
             if event.shift:
@@ -665,8 +656,6 @@ class _Tool:
                 if not ok:
                     self.report({"WARNING"}, message)
                 return {"RUNNING_MODAL"}
-            # O-Draft slash transfer: "/…" alone (no trailing digit pattern) → Ask.
-            stripped = self._buf.strip()
             return {"APPLY"}
         return None
 

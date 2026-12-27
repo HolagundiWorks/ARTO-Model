@@ -216,13 +216,6 @@ def format_length(meters: float, unit: str = None, scene=None, precision: int = 
     return "{:.{}f}{}".format(amount, precision, suffix)
 
 
-def system_label(scene) -> str:
-    key = current_unit(scene)
-    if key in {"ft", "in"}:
-        return "Imperial"
-    return "Metric"
-
-
 def draw_status_chips(layout, scene):
     """Unit dropdown on the bottom command bar. The menu lists every length unit."""
     current = current_unit(scene)

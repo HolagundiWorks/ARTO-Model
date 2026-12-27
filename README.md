@@ -4,7 +4,7 @@
 
 ARTO Model is the 3D modelling application in the **ARTO** apps, developed by [Human Centric Works](https://github.com/HolagundiWorks).
 
-It is a **clone of [Blender](https://www.blender.org) 5.2.3 LTS**: the full source tree lives here as an independent repository. **No Blender upstream remote, merges, or synchronization** — see the [developer guide](docs/developer/architecture.md). The mesh kernel, `.blend` files, and internal build targets stay Blender’s. The product surface is push/pull solid modelling for architectural workflows—one active tool, a left tool pane, axis locks, and a measurements box.
+It is a **clone of [Blender](https://www.blender.org) 5.2.3 LTS**: the full source tree lives here as an independent repository. **No Blender upstream remote, merges, or synchronization** — see the [developer guide](docs/developer/architecture.md). The mesh kernel, `.blend` files, and internal build targets stay Blender’s. The product surface is push/pull modelling of buildings for people who know SketchUp: its tools, its keys and its layout, and nothing for sculpting, rendering or animation.
 
 | | |
 | --- | --- |
@@ -15,10 +15,11 @@ It is a **clone of [Blender](https://www.blender.org) 5.2.3 LTS**: the full sour
 | Developer | Human Centric Works · Hospet |
 | Repository | [github.com/HolagundiWorks/ARTO-Model](https://github.com/HolagundiWorks/ARTO-Model) |
 | Branch | `main` |
-| Files | `.blend` (export: Wavefront OBJ, glTF) |
+| Files | `.blend`; imports and exports OBJ, DXF and IFC4 |
 | License | GNU GPL v2 or later ([LICENSE](LICENSE), [COPYING](COPYING)) |
 
-ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It does not use SketchUp files, icons, or artwork. It includes a **native BIM engine** (classify, storeys, IFC4 import/export) that is **not** BlenderBIM/Bonsai and is **not** IFC-certified. It does **not** claim SketchUp file compatibility.
+ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It does not use SketchUp files, icons, or artwork,
+and does **not** read or write SketchUp's `.skp` format. Its IFC4 import and export is its own, and is **not** IFC-certified.
 
 ## Documentation
 
@@ -32,31 +33,23 @@ ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It
 | Licensing / attribution | [docs/licensing/attribution.md](docs/licensing/attribution.md) |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-## Status (verified in this tree)
+## What works
 
-**Implemented**
+- A Windows build, `make oform 2022b`, giving `oform.exe`
+- SketchUp's layout: the Large Tool Set down the left; menus File, Edit, View, Camera, Draw, Tools, Window and Help;
+  a right-click Entity menu; Entity Info and Tips at the top right; Measurements at the bottom right
+- SketchUp's tools and keys, typed measurements, axis locks, and snapping to endpoints, midpoints, edges and faces
+- Click, double-click and triple-click selection; groups and components
+- Drawing on a face splits it, ready to push or pull
+- Import and export of OBJ, DXF and IFC4
+- A headless self-test (`OFORM_SELFTEST_OK`)
 
-- Windows lite build target `make oform 2022b` → `oform.exe`
-- App template with the ARTO look: light only, Carbon White and Blue, Noto Sans, the ARTO icon
-- SketchUp-aligned tools: Select, Eraser, Paint, Line, Freehand, Arc, Rectangle, Circle, Polygon, Push/Pull, Follow Me, Offset, Move, Rotate, Scale, Tape Measure, Protractor, Back Edges, Orbit, Pan, Zoom, Zoom Extents
-- Groups and Components (G / Ctrl+G, double-click to edit, Esc to close, Explode)
-- Only what SketchUp has: the Large Tool Set down the left, menus File, Edit, View, Camera, Draw, Tools, Window, Help,
-  a right-click entity menu, Entity Info and Tips at the top right of the canvas, and Measurements at the bottom right. The panes float as in ARTO Draft.
-  The BIM menu and pane, take-off sync and Ask AI are still in the code but have no place in the interface
-- SketchUp-like canvas: solid paper, RGB axes, no ground grid
-- SketchUp keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, Ctrl+A, Ctrl+T, Ctrl+C, Ctrl+X, Ctrl+V,
-  Ctrl+Y, plus N/J/X/K/Shift+L/Ctrl+G). Ctrl+V pastes in place. Sculpting, rendering and animation keys do nothing
-- Axis locks, typed measurements, basic inference (endpoint, midpoint, on edge, on face, axis)
-- Face split when drawing a closed shape on a face; Ctrl copy on Move/Push-Pull
-- Headless selftest (`OFORM_SELFTEST_OK`)
-- OBJ export (CMake); glTF via `io_scene_gltf2`
+**Not there yet**
 
-**Not implemented / out of scope for now**
-
-- Nested groups inside groups; full component browser
-- Full parallel / perpendicular / intersection inference
-- Verified macOS/Linux product packages
-- Replacement of all Blender chrome icons inside the executable
+- Groups inside groups, and a component browser
+- Full parallel, perpendicular and intersection inference
+- macOS and Linux packages, and an installer
+- Some of Blender's own icons and wording inside the program
 
 ## Branding
 
@@ -64,9 +57,7 @@ ARTO Model follows [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI); see [do
 The identity and theme are in `scripts/startup/bl_app_templates_system/oform/brand.py`. The template, build target and
 program file keep the name `oform`.
 
-## Layout and tools
-
-See [docs/user/overview.md](docs/user/overview.md) for the workspace, shortcuts, and inference notes.
+## Source
 
 Product code lives mainly in:
 

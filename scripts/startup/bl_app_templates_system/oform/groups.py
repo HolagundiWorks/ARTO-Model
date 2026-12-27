@@ -137,16 +137,6 @@ def _selected_geom(bm):
     return verts[:]
 
 
-def _world_bbox_center(obj):
-    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
-    if not corners:
-        return obj.matrix_world.translation.copy()
-    acc = Vector((0.0, 0.0, 0.0))
-    for corner in corners:
-        acc += corner
-    return acc / len(corners)
-
-
 def extract_selection_to_object(context, *, kind, name_prefix, definition="", linked=False):
     """Cut the current edit selection into a new Group/Component object."""
     parent = context_object(context)

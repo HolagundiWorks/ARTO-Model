@@ -255,7 +255,7 @@ def apply_theme(context):
                     gradients.background_type = "SINGLE_COLOR"
                 except (TypeError, ValueError):
                     pass
-            # SketchUp / O-Draft canvas: solid paper, independent of chrome.
+            # SketchUp-like canvas: solid paper, independent of chrome.
             canvas = colors["canvas"] if space_name == "view_3d" else colors["fog"]
             _paint(gradients, "high_gradient", _unit(canvas))
             _paint(gradients, "gradient", _unit(canvas))

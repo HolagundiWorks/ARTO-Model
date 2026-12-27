@@ -1,6 +1,6 @@
 # ARTO Model: rules for coding agents
 
-ARTO Model is the planned 3D modelling app of the ARTO apps: an independent clone of Blender 5.2.3 LTS (no upstream remote, no merges or syncs from Blender), with its own app template under `scripts/startup/bl_app_templates_system/oform/` (brand, icons, BIM tools, `ai.py`). It is **planned, not shipped**: no installer, not released. Read [README.md](README.md), `docs/` (`build`, `developer`, `maintenance`, `licensing`, `user`) and `docs/BRANDING.md` first.
+ARTO Model is the planned 3D modelling app of the ARTO apps: an independent clone of Blender 5.2.3 LTS (no upstream remote, no merges or syncs from Blender), with its own app template under `scripts/startup/bl_app_templates_system/oform/` (brand, icons, the SketchUp-like tools, IFC). It is **planned, not shipped**: no installer, not released. Read [README.md](README.md), `docs/` (`build`, `developer`, `maintenance`, `licensing`, `user`) and `docs/BRANDING.md` first.
 
 ## Rules
 - **Keep the tree huge and mostly untouched.** Change only ARTO Model's own files (the `oform` template, branding, docs); do not reformat or refactor Blender sources. Do not search the whole repository (15 GB, mostly `.git` and `lib/`): scope searches to a path.

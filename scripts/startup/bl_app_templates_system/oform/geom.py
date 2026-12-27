@@ -38,15 +38,6 @@ def _cross2(a, b, c):
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
-def _point_in_tri(p, a, b, c):
-    c1 = _cross2(a, b, p)
-    c2 = _cross2(b, c, p)
-    c3 = _cross2(c, a, p)
-    has_neg = (c1 < -1e-12) or (c2 < -1e-12) or (c3 < -1e-12)
-    has_pos = (c1 > 1e-12) or (c2 > 1e-12) or (c3 > 1e-12)
-    return not (has_neg and has_pos)
-
-
 def _point_in_poly(pts, p, tol=TOL):
     # Boundary counts as inside.
     n = len(pts)
@@ -1036,33 +1027,6 @@ def _ray_hit_face(bm, origin, direction, max_dist, skip):
     return best
 
 
-def _find_face_on_plane(bm, point, plane_normal, plane_origin, skip=None):
-    """Pick the face under ``point`` that lies on the given plane."""
-    skip = skip or set()
-    n = Vector(plane_normal).normalized()
-    o = Vector(plane_origin)
-    best = None
-    best_area = None
-    for face in bm.faces:
-        if face in skip or not face.is_valid:
-            continue
-        fn = face.normal.copy()
-        if fn.length < 1e-12:
-            continue
-        fn.normalize()
-        if abs(fn.dot(n)) < 0.995:
-            continue
-        if abs((face.verts[0].co - o).dot(n)) > 1e-3:
-            continue
-        if not _contains_points(face, [point], tol=1e-3):
-            continue
-        area = face.calc_area()
-        if best is None or area < best_area:
-            best = face
-            best_area = area
-    return best
-
-
 def _face_on_plane(face, origin, normal, ang_tol=0.995, dist_tol=1e-3):
     if face is None or not face.is_valid:
         return False
@@ -1291,52 +1255,6 @@ def _cut_hole_on_plane(bm, hole_verts, plane_normal, plane_origin, skip_faces=No
     for loop in all_hole_loops:
         fill_edges.extend(_loop_edges(loop))
     return _fill_frame_and_open(fill_edges, all_hole_polys, n)
-
-
-def _make_cutter_prism(loop_cos, direction, depth, extend=1e-3):
-    """Closed cutter prism along ``direction`` for through-cut boolean."""
-    if len(loop_cos) < 3 or direction.length < 1e-12 or depth < 1e-9:
-        return None
-    direction = Vector(direction).normalized()
-    cutter = bmesh.new()
-    start = -direction * extend
-    end = direction * (depth + extend)
-    bottom = [cutter.verts.new(Vector(co) + start) for co in loop_cos]
-    top = [cutter.verts.new(Vector(co) + end) for co in loop_cos]
-    move = end - start
-    count = len(bottom)
-    for i in range(count):
-        a = bottom[i]
-        b = bottom[(i + 1) % count]
-        c = top[(i + 1) % count]
-        d = top[i]
-        _new_face(cutter, (a, b, c, d), _side_normal(a, b, move))
-    _new_face(cutter, list(reversed(bottom)), -move)
-    _new_face(cutter, top, move)
-    cutter.normal_update()
-    return cutter
-
-
-def _punch_through_boolean(bm, face, delta, thick):
-    """Through-opening via solid boolean — reliable with multiple windows."""
-    try:
-        import solids
-    except ImportError:
-        return False
-    loop = [loop.vert.co.copy() for loop in face.loops]
-    direction = delta.normalized()
-    cutter = _make_cutter_prism(loop, direction, max(thick, delta.length))
-    if cutter is None:
-        return False
-    try:
-        if not solids.is_solid(bm) or not solids.is_solid(cutter):
-            return False
-        ok, _message = solids.boolean_edit_meshes(bm, cutter, "DIFFERENCE")
-        return bool(ok)
-    except Exception:
-        return False
-    finally:
-        cutter.free()
 
 
 def _push_into_shell(bm, face, delta):

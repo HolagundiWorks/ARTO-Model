@@ -328,6 +328,19 @@ def hide_rest_of_model(context):
     return True, "Hid rest of model ({} objects)".format(len(hidden))
 
 
+def _keep_selected(mesh):
+    """Drop what is not selected, unless nothing or everything is selected."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    rest = [vert for vert in bm.verts if not vert.select]
+    if 0 < len(rest) < len(bm.verts):
+        bmesh.ops.delete(bm, geom=rest, context="VERTS")
+        bm.to_mesh(mesh)
+    bm.free()
+
+
 def copy_selection(context):
     """Store selected object(s) for Paste in Place."""
     global _CLIPBOARD
@@ -342,6 +355,10 @@ def copy_selection(context):
         return False, "Select a group, component, or mesh to copy"
     entries = []
     for obj in selected:
+        # While drawing, the mesh on the object lags behind what is on screen.
+        editing = obj.mode == "EDIT"
+        if editing:
+            obj.update_from_editmode()
         share = groups.kind_of(obj) == "component"
         entries.append(
             {
@@ -351,6 +368,8 @@ def copy_selection(context):
                 "share": share,
             }
         )
+        if editing and not share:
+            _keep_selected(entries[-1]["mesh"])
     _CLIPBOARD = entries
     return True, "Copied {}".format(len(entries))
 

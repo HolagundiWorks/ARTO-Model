@@ -428,6 +428,16 @@ def _later(tool_name):
     bpy.app.timers.register(run, first_interval=0.01)
 
 
+_CTRL_COMMANDS = {
+    "A": "oform.select_all",
+    "T": "oform.deselect_all",
+    "C": "oform.copy_selection",
+    "X": "oform.cut_selection",
+    "V": "oform.paste_in_place",
+    "Y": "ed.redo",
+}
+
+
 class _Tool:
     """Shared modal bookkeeping. Operators also subclass bpy.types.Operator."""
 
@@ -502,8 +512,18 @@ class _Tool:
             "TRACKPADZOOM",
         }:
             return {"PASS_THROUGH"}
-        if event.ctrl and not event.alt and event.type in {"Z", "S", "Y", "A", "T", "C", "V", "X", "N", "O"} and event.value == "PRESS":
+        if event.ctrl and not event.alt and event.type in {"Z", "S", "N", "O"} and event.value == "PRESS":
             return {"PASS_THROUGH"}
+        # SketchUp's other Ctrl keys. Blender's mesh keys would win over the keymap, so run them here.
+        if event.ctrl and not event.alt and not event.shift and event.type in _CTRL_COMMANDS and event.value == "PRESS":
+            group, name = _CTRL_COMMANDS[event.type].split(".")
+            try:
+                getattr(getattr(bpy.ops, group), name)()
+                if event.type in {"A", "T", "X", "V"}:
+                    bpy.ops.ed.undo_push(message=name.replace("_", " ").title())
+            except RuntimeError:
+                pass
+            return {"RUNNING_MODAL"}
         if event.ctrl and not event.alt and not event.shift and event.type == "G" and event.value == "PRESS":
             try:
                 bpy.ops.oform.make_group()

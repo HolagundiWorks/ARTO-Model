@@ -965,13 +965,22 @@ def _known_key(kmi):
     return False
 
 
+def _takes_ctrl_key(keymap, kmi):
+    """A Blender mesh or object key that would win over SketchUp's Ctrl keys while drawing."""
+    if keymap.name not in {"Mesh", "Object Mode", "3D View", "Screen", "Window"}:
+        return False
+    if not kmi.ctrl or kmi.shift or kmi.alt or kmi.type not in {"A", "T", "C", "X", "V", "Y"}:
+        return False
+    return not kmi.idname.startswith(("oform.", "ed."))
+
+
 def _deactivate_conflicts():
     user = bpy.context.window_manager.keyconfigs.user
     if user is None:
         return
     for keymap in user.keymaps:
         for kmi in keymap.keymap_items:
-            if not _conflicts(kmi) or _known_key(kmi):
+            if not (_conflicts(kmi) or _takes_ctrl_key(keymap, kmi)) or _known_key(kmi):
                 continue
             _SAVED_KEYS.append((kmi, kmi.active))
             kmi.active = False
@@ -2103,7 +2112,7 @@ def _startup_scene():
     if hasattr(scene, "oform_tool"):
         scene.oform_tool = "oform.tool_select"
         scene.oform_status = (
-            "Click to select · Alt+1/2/3 · Ask in left pane · Esc closes groups"
+            "Click to select · Alt+1/2/3 · Ask in the right tray · Esc closes groups"
         )
         scene.oform_measure = ""
     if hasattr(scene, "oform_ask"):

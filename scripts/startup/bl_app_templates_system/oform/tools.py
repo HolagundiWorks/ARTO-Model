@@ -661,16 +661,6 @@ class _Tool:
                 return {"RUNNING_MODAL"}
             # O-Draft slash transfer: "/…" alone (no trailing digit pattern) → Ask.
             stripped = self._buf.strip()
-            if stripped.startswith("/") and not poweruser.parse_array_token("2" + stripped):
-                import ai as ask
-
-                text = stripped[1:].strip() or stripped
-                context.scene.oform_ask = text
-                ask.propose(context, text)
-                self._buf = ""
-                _measure(context, "")
-                _status(context, context.scene.get("oform_status", "Ask"))
-                return {"RUNNING_MODAL"}
             return {"APPLY"}
         return None
 

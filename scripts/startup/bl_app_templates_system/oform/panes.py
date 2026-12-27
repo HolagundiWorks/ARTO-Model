@@ -16,9 +16,6 @@ from bpy.types import Gizmo, GizmoGroup, Operator
 LEFT = ()
 RIGHT = (
     ("OFORM_PT_properties", "PROPERTIES"),
-    ("OFORM_PT_bim", "HOME"),
-    ("OFORM_PT_takeoff", "FILE_REFRESH"),
-    ("OFORM_PT_ask", "QUESTION"),
     ("OFORM_PT_instructor", "INFO"),
 )
 

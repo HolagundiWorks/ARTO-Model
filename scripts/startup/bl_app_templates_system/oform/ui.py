@@ -61,18 +61,13 @@ _LARGE_TOOL_SET = (
     # Construction
     ("oform.tool_tape", "Tape Measure"),
     ("oform.tool_protractor", "Protractor"),
-    ("oform.tool_back_edges", "Back Edges"),
     None,
     # Camera
     ("oform.tool_orbit", "Orbit"),
     ("oform.tool_pan", "Pan"),
     ("oform.tool_zoom", "Zoom"),
     ("oform.tool_zoom_extents", "Zoom Extents"),
-    None,
-    # Solids (overflow from classic SketchUp LTS — discoverability)
-    ("oform.boolean_union", "Solid Union"),
-    ("oform.boolean_subtract", "Solid Subtract"),
-    ("oform.boolean_intersect", "Solid Intersect"),
+
 )
 
 # Named groups kept for header status / menus (not drawn as separate panels).
@@ -360,16 +355,13 @@ class OFORM_MT_file(Menu):
         layout = self.layout
         layout.operator("wm.read_homefile", text="New")
         layout.operator("wm.open_mainfile", text="Open…")
-        layout.operator("oform.open_project", text="Open Project Folder…")
         layout.separator()
         layout.operator("wm.save_mainfile", text="Save")
         layout.operator("wm.save_as_mainfile", text="Save As…")
-        layout.operator("oform.save_project_model", text="Save into Project")
         layout.separator()
         layout.menu("OFORM_MT_file_import", text="Import")
         layout.menu("OFORM_MT_file_export", text="Export")
         layout.separator()
-        layout.menu("OFORM_MT_file_shilpi", text="Database")
         layout.separator()
         layout.operator("wm.quit_blender", text="Quit")
 
@@ -407,20 +399,23 @@ class OFORM_MT_edit(Menu):
     bl_idname = "OFORM_MT_edit"
     bl_label = "Edit"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
         layout.operator("ed.undo", text="Undo")
         layout.operator("ed.redo", text="Redo")
         layout.separator()
+        layout.operator("oform.cut_selection", text="Cut")
         layout.operator("oform.copy_selection", text="Copy")
         layout.operator("oform.paste_in_place", text="Paste in Place")
-        layout.operator("oform.delete_selection", text="Delete", icon="TRASH")
+        layout.operator("oform.delete_selection", text="Delete")
+        layout.operator("oform.delete_guides", text="Delete Guides")
+        layout.separator()
+        layout.operator("oform.select_all", text="Select All")
+        layout.operator("oform.deselect_all", text="Select None")
         layout.separator()
         layout.menu("OFORM_MT_edit_hide", text="Hide")
         layout.menu("OFORM_MT_edit_group", text="Group")
-        layout.separator()
         layout.operator("oform.reverse_faces", text="Reverse Faces")
-        layout.operator("oform.delete_guides", text="Delete Guides")
 
 
 class OFORM_MT_solids(Menu):
@@ -429,6 +424,7 @@ class OFORM_MT_solids(Menu):
 
     def draw(self, _context):
         layout = self.layout
+        layout.operator("oform.boolean_trim", text="Trim")
         layout.operator("oform.boolean_union", text="Union", icon=_tool_icon("oform.boolean_union"))
         layout.operator(
             "oform.boolean_subtract", text="Subtract", icon=_tool_icon("oform.boolean_subtract")
@@ -461,44 +457,23 @@ class OFORM_MT_bim_ifc_map(Menu):
 
 
 class OFORM_MT_bim_context(Menu):
-    """Right-click BIM menu — map selected geometry to an IFC component."""
+    """Right-click menu for what is selected, as in SketchUp."""
 
     bl_idname = "OFORM_MT_bim_context"
-    bl_label = "BIM"
+    bl_label = "Entity"
 
     def draw(self, context):
-        from bim import props as bim_props
-        from bim import taxonomy
-        import groups
-
         layout = self.layout
-        entity = groups.get_entity(context)
-        obj = entity
-        if obj is None:
-            selected = [o for o in context.selected_objects if o.type == "MESH"]
-            obj = selected[0] if selected else context.view_layer.objects.active
-        if obj is not None and obj.type == "MESH":
-            ifc = bim_props.ifc_class_of(obj)
-            layout.label(text=obj.name)
-            layout.label(
-                text="IFC: " + (taxonomy.label_of(ifc) if ifc else "(untyped)")
-            )
-            storey = bim_props.storey_of(obj)
-            if storey:
-                layout.label(text="Storey: " + storey)
-            layout.separator()
-        else:
-            layout.label(text="No mesh selected")
-            tip = layout.column()
-            tip.enabled = False
-            tip.label(text="Select faces or a component")
-            layout.separator()
-
-        layout.menu("OFORM_MT_bim_ifc_map", text="Map to IFC Component")
-        layout.operator("oform.bim_classify", text="Auto-Classify")
-        layout.operator("oform.bim_set_class", text="Set IFC Class…")
-        layout.operator("oform.bim_assign_storey", text="Assign to Active Storey")
-        layout.operator("oform.bim_inspect", text="Inspect Element")
+        layout.operator("oform.delete_selection", text="Erase")
+        layout.operator("oform.hide_selected", text="Hide")
+        layout.separator()
+        layout.operator("oform.make_component", text="Make Component")
+        layout.operator("oform.make_group", text="Make Group")
+        layout.operator("oform.enter_group", text="Edit Group")
+        layout.operator("oform.explode", text="Explode")
+        layout.separator()
+        layout.operator("oform.reverse_faces", text="Reverse Faces")
+        layout.operator("oform.tool_zoom_extents", text="Zoom Extents")
 
 
 class OFORM_MT_bim(Menu):
@@ -580,7 +555,7 @@ class OFORM_MT_draw(Menu):
     def draw(self, _context):
         layout = self.layout
         layout.operator("oform.tool_line", text="Line", icon=_tool_icon("oform.tool_line"))
-        layout.operator("oform.tool_freehand", text="Polyline", icon=_tool_icon("oform.tool_freehand"))
+        layout.operator("oform.tool_freehand", text="Freehand", icon=_tool_icon("oform.tool_freehand"))
         layout.operator("oform.tool_circle", text="Circle", icon=_tool_icon("oform.tool_circle"))
         layout.operator("oform.tool_arc", text="Arc", icon=_tool_icon("oform.tool_arc"))
         layout.operator("oform.tool_rectangle", text="Rectangle", icon=_tool_icon("oform.tool_rectangle"))
@@ -611,15 +586,24 @@ class OFORM_MT_tools(Menu):
     bl_idname = "OFORM_MT_tools"
     bl_label = "Tools"
 
-    def draw(self, _context):
+    def draw(self, context):
         layout = self.layout
-        layout.operator("oform.tool_select", text="Select", icon=_tool_icon("oform.tool_select"))
-        layout.operator("oform.tool_paint", text="Paint", icon=_tool_icon("oform.tool_paint"))
+        layout.operator("oform.tool_select", text="Select")
+        layout.operator("oform.tool_eraser", text="Eraser")
+        layout.operator("oform.tool_paint", text="Paint Bucket")
         layout.separator()
-        layout.operator("oform.tool_tape", text="Distance", icon=_tool_icon("oform.tool_tape"))
-        layout.operator("oform.tool_protractor", text="Angle", icon=_tool_icon("oform.tool_protractor"))
+        layout.operator("oform.tool_move", text="Move")
+        layout.operator("oform.tool_rotate", text="Rotate")
+        layout.operator("oform.tool_scale", text="Scale")
         layout.separator()
-        layout.menu("OFORM_MT_modify", text="Modify")
+        layout.operator("oform.tool_push_pull", text="Push/Pull")
+        layout.operator("oform.tool_follow_me", text="Follow Me")
+        layout.operator("oform.tool_offset", text="Offset")
+        layout.separator()
+        layout.menu("OFORM_MT_solids", text="Solid Tools")
+        layout.separator()
+        layout.operator("oform.tool_tape", text="Tape Measure")
+        layout.operator("oform.tool_protractor", text="Protractor")
 
 
 class OFORM_MT_units(Menu):
@@ -772,7 +756,6 @@ _BAR_MENUS = (
     OFORM_MT_camera,
     OFORM_MT_draw,
     OFORM_MT_tools,
-    OFORM_MT_bim,
     OFORM_MT_window,
     OFORM_MT_help,
 )
@@ -2112,15 +2095,13 @@ def _startup_scene():
     if hasattr(scene, "oform_tool"):
         scene.oform_tool = "oform.tool_select"
         scene.oform_status = (
-            "Click to select · Alt+1/2/3 · Ask in the right tray · Esc closes groups"
+            "Click to select · Alt+1/2/3 · Esc closes groups"
         )
         scene.oform_measure = ""
     if hasattr(scene, "oform_ask"):
         scene.oform_ask = ""
     scene["oform_ask_phase"] = "idle"
     scene["oform_ask_history"] = "[]"
-    if not bpy.app.background:
-        bpy.app.timers.register(_ensure_ask_overlay, first_interval=0.3)
 
 
 def _shell_layout(screen):
@@ -2333,8 +2314,6 @@ def _load_post(_dummy):
         _remove_unused_ui()
     except Exception:
         traceback.print_exc()
-    if not bpy.app.background:
-        _ensure_ask_overlay()
 
 
 @persistent
@@ -2394,8 +2373,6 @@ def register():
         bpy.app.handlers.load_post.append(_load_post)
     if _load_factory not in bpy.app.handlers.load_factory_startup_post:
         bpy.app.handlers.load_factory_startup_post.append(_load_factory)
-    if not bpy.app.background:
-        _ensure_ask_overlay()
     _UI = True
 
 

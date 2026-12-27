@@ -12,6 +12,8 @@ SketchUp-like (solid paper, axes, no ground grid).
 import traceback
 
 import bpy
+
+import panes
 from bpy.app.handlers import persistent
 from bpy.props import EnumProperty, FloatVectorProperty, StringProperty
 from bpy.types import Menu, Operator, Panel
@@ -1336,16 +1338,11 @@ _NAV_PANELS = (OFORM_PT_tool_bar, OFORM_PT_large_tool_set, OFORM_PT_bim_toolbar)
 
 class OFORM_PT_properties(Panel):
     bl_idname = "OFORM_PT_properties"
-    bl_space_type = "PROPERTIES"
+    bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
-    bl_context = "scene"
-    bl_label = "Entity Info"
-    bl_order = 40
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _poll_side_panel(context)
+    bl_label = "Properties"
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = 14
 
     def draw(self, context):
         import groups
@@ -1394,16 +1391,11 @@ class OFORM_PT_instructor(Panel):
     """SketchUp Instructor-style tip for the active tool (status-bar companion)."""
 
     bl_idname = "OFORM_PT_instructor"
-    bl_space_type = "PROPERTIES"
+    bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
-    bl_context = "scene"
-    bl_label = "Instructor"
-    bl_order = 45
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _poll_side_panel(context)
+    bl_label = "Tips"
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = 14
 
     _TIPS = {
         "oform.tool_select": (
@@ -1444,6 +1436,7 @@ class OFORM_PT_instructor(Panel):
         ),
     }
 
+
     def draw(self, context):
         layout = self.layout
         active = _active_tool(context)
@@ -1480,16 +1473,11 @@ class OFORM_PT_instructor(Panel):
 
 class OFORM_PT_ask(Panel):
     bl_idname = "OFORM_PT_ask"
-    bl_space_type = "PROPERTIES"
+    bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
-    bl_context = "scene"
     bl_label = "Ask"
-    bl_order = 50
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _poll_side_panel(context)
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = 14
 
     def draw(self, context):
         layout = self.layout
@@ -1522,16 +1510,11 @@ class OFORM_PT_bim(Panel):
     """BIM spatial structure + element typing — right panel."""
 
     bl_idname = "OFORM_PT_bim"
-    bl_space_type = "PROPERTIES"
+    bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
-    bl_context = "scene"
     bl_label = "BIM"
-    bl_order = 0
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _poll_bim_panel(context)
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = 14
 
     def draw(self, context):
         from bim import props as bim_props
@@ -1583,7 +1566,21 @@ class OFORM_PT_bim(Panel):
         layout.separator()
         layout.operator("oform.bim_export_ifc", text="Export IFC…")
         layout.operator("oform.bim_import_ifc", text="Import IFC…")
-        layout.separator()
+
+
+class OFORM_PT_takeoff(Panel):
+    """Take-off sync with a project folder and its database."""
+
+    bl_idname = "OFORM_PT_takeoff"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "WINDOW"
+    bl_label = "Take-off sync"
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = 14
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
         layout.label(text="Suite take-off (ARTO Draft / ARTO)")
         layout.operator("oform.open_project", text="Open Project Folder…")
         layout.operator("oform.bim_shilpi_connect", text="Connect Database")
@@ -1618,7 +1615,7 @@ class OFORM_OT_preferences_hint(Operator):
         layout.label(text=brand.PRODUCT + " preferences")
         layout.separator()
         layout.label(text="Tools: top bar. Panels: 280 DIP.")
-        layout.label(text="Ask: side panel + bottom bar. VCB in status.")
+        layout.label(text="Ask: left pane + bottom bar. VCB in status.")
         layout.label(text="Shortcuts: Help menu.")
 
     def execute(self, context):
@@ -1670,7 +1667,7 @@ class OFORM_OT_ask_decline(Operator):
 def _draw_ask_overlay():
     """ARTO Draft command chrome: bottom-centre Ask bar (2 px top accent) or CAD/VCB.
 
-    Ask text entry lives in the left side panel; this overlay mirrors the WinUI
+    Ask text entry lives in the Ask pane; this overlay mirrors the WinUI
     fixed AI strip (COMMAND_BAR.md) for confirm / VCB / idle cue.
     """
     try:
@@ -1695,13 +1692,13 @@ def _draw_ask_overlay():
     # Channel: AI (top accent) vs CAD/VCB (left CadChannelBrush edge).
     cad_mode = bool(measure) and not (phase == "confirm" and pending_label)
     if phase == "confirm" and pending_label:
-        label = "Ask:  " + pending_label + "  — Allow / Decline in side panel"
+        label = "Ask:  " + pending_label + "  — Allow / Decline in the Ask pane"
         top_accent = True
     elif measure:
         label = "VCB  " + measure
         top_accent = False
     else:
-        label = ai.CHANNEL_LABEL + "  type in the side panel  ·  /… from VCB"
+        label = ai.CHANNEL_LABEL + "  type in the Ask pane  ·  /… from VCB"
         top_accent = True
 
     width = min(design.ASK_BAR_MAX_DIP, max(280, region.width - 48))
@@ -1773,35 +1770,9 @@ def _remove_ask_overlay():
             pass
 
 
-class OFORM_OT_panel_pin(Operator):
-    bl_idname = "oform.panel_pin"
-    bl_label = "Pin Panel"
-    bl_description = "Pin this side panel open, or let it auto-collapse until the pointer is over it"
-    bl_options = {"REGISTER"}
-
-    side: EnumProperty(
-        name="Side",
-        items=(
-            ("LEFT", "Left", "Entity / Ask pane"),
-            ("RIGHT", "Right", "BIM pane"),
-        ),
-        default="LEFT",
-    )
-
-    def execute(self, context):
-        key = "oform_pin_left" if self.side == "LEFT" else "oform_pin_right"
-        pinned = _panel_pinned(context.scene, self.side)
-        context.scene[key] = not pinned
-        state = "Pinned" if not pinned else "Auto-collapse"
-        side = "Left" if self.side == "LEFT" else "Right"
-        context.scene.oform_status = "{} panel: {}".format(side, state)
-        return {"FINISHED"}
-
-
-_SIDE_PANELS = (OFORM_PT_bim, OFORM_PT_properties, OFORM_PT_instructor, OFORM_PT_ask)
+_SIDE_PANELS = (OFORM_PT_bim, OFORM_PT_takeoff, OFORM_PT_properties, OFORM_PT_instructor, OFORM_PT_ask)
 _SHELL_OPS = (
     OFORM_OT_set_units,
-    OFORM_OT_panel_pin,
     OFORM_OT_preferences_hint,
     OFORM_OT_ask_submit,
     OFORM_OT_ask_allow,
@@ -1965,139 +1936,6 @@ def _hide_empty_view_regions(context, area):
         _apply_view_region_flags(space)
 
 
-_PANE_TIMER = False
-
-
-def _panel_pinned(scene, side):
-    """Side panes stay open. The pin control is not shown."""
-    _ = (scene, side)
-    return True
-
-
-def _cursor_in_window(window):
-    """Pointer in Blender window space (origin bottom-left), or None if it is elsewhere."""
-    try:
-        import ctypes
-
-        class POINT(ctypes.Structure):
-            _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
-        pt = POINT()
-        if not ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
-            return None
-        screen_h = int(ctypes.windll.user32.GetSystemMetrics(1))
-        rel_x = int(pt.x) - int(window.x)
-        # Blender stores window.y from the bottom of the screen; Win32 Y grows down.
-        rel_y = screen_h - int(pt.y) - int(window.y)
-        width, height = int(window.width), int(window.height)
-        if rel_x < -40 or rel_y < -40 or rel_x > width + 40 or rel_y > height + 40:
-            return None
-        return rel_x, rel_y
-    except Exception:
-        return None
-
-
-def _area_hit(area, x, y, pad=28):
-    return (area.x - pad) <= x <= (area.x + area.width + pad) and (
-        area.y - pad
-    ) <= y <= (area.y + area.height + pad)
-
-
-def _live_panes(screen):
-    """(tools, left side, view, right bim). Tools are on the top bar, so tools is None."""
-    return _shell_layout(screen)
-
-
-def _peel_pane(context, view, place):
-    """Split a PROPERTIES pane off the left or right of the canvas."""
-    window = context.window
-    screen = window.screen
-    ratio = min(0.26, max(0.14, design.SIDE_PANEL_DIP / float(max(view.width, 1))))
-    factor = ratio if place == "left" else (1.0 - ratio)
-    if _split_vertical(context, window, screen, view, factor) is None:
-        return False
-    views = [area for area in screen.areas if area.type == "VIEW_3D"]
-    if len(views) < 2:
-        return False
-    canvas = max(views, key=lambda area: area.width)
-    pane = next(area for area in views if area.as_pointer() != canvas.as_pointer())
-    wrong = (place == "left" and pane.x > canvas.x) or (place == "right" and pane.x < canvas.x)
-    if wrong:
-        _swap_adjacent_areas(context, window, screen, pane, canvas)
-        views = [area for area in screen.areas if area.type == "VIEW_3D"]
-        canvas = max(views, key=lambda area: area.width)
-        pane = next(area for area in views if area.as_pointer() != canvas.as_pointer())
-    pane.type = "PROPERTIES"
-    _use_scene_context(screen)
-    _style_view(context)
-    return True
-
-
-def _want_left_open(cursor, tools, side, view):
-    if cursor is None:
-        return False
-    x, y = cursor
-    if side is not None and _area_hit(side, x, y, pad=8):
-        return True
-    if view is not None and view.y <= y <= view.y + view.height:
-        if view.x - 8 <= x <= view.x + 22:
-            return True
-    _ = tools
-    return False
-
-
-def _want_right_open(cursor, bim, view):
-    if cursor is None:
-        return False
-    x, y = cursor
-    if bim is not None and _area_hit(bim, x, y, pad=8):
-        return True
-    if view is not None and view.y <= y <= view.y + view.height:
-        if view.x + view.width - 22 <= x <= view.x + view.width + 8:
-            return True
-    return False
-
-
-def _autocollapse_tick():
-    """Pinned panes stay put. Unpinned panes close until the pointer returns to that side."""
-    try:
-        context = bpy.context
-        window = getattr(context, "window", None)
-        scene = getattr(context, "scene", None)
-        if window is None or scene is None or window.screen is None:
-            return 0.35
-        tools, side, view, bim = _live_panes(window.screen)
-        if view is None:
-            return 0.35
-        cursor = _cursor_in_window(window)
-        if cursor is None:
-            return 0.35
-        # Left: Entity / Ask. Opens from the modelling strip or the pane itself.
-        if _panel_pinned(scene, "LEFT") or _want_left_open(cursor, tools, side, view):
-            if side is None and tools is not None:
-                _peel_pane(context, view, "left")
-        elif side is not None:
-            _close_area(context, window, window.screen, side)
-        # Right: BIM. Opens from the right edge of the canvas or the pane itself.
-        tools, side, view, bim = _live_panes(window.screen)
-        if view is None:
-            return 0.3
-        if _panel_pinned(scene, "RIGHT") or _want_right_open(cursor, bim, view):
-            if bim is None:
-                _peel_pane(context, view, "right")
-        elif bim is not None:
-            _close_area(context, window, window.screen, bim)
-    except Exception:
-        traceback.print_exc()
-    return 0.28
-
-
-def _arm_autocollapse():
-    global _PANE_TIMER
-    if _PANE_TIMER or bpy.app.background:
-        return
-    bpy.app.timers.register(_autocollapse_tick, first_interval=0.8, persistent=True)
-    _PANE_TIMER = True
 
 
 def _hide_properties_nav(context, area):
@@ -2376,7 +2214,7 @@ def _split_vertical(context, window, screen, area, factor):
 
 
 def _split_odraft_shell(context, screen, window):
-    """[side panel | canvas | BIM panel]. Modelling tools are on the top bar."""
+    """[tool row] over one canvas. The side panes float on it (panes.py)."""
     if not _collapse_to_single_view3d(context, screen, window):
         return False
     view = next((a for a in screen.areas if a.type == "VIEW_3D"), None)
@@ -2385,118 +2223,18 @@ def _split_odraft_shell(context, screen, window):
     view = _peel_toolbar(context, window, screen, view)
     if view is None or view.type != "VIEW_3D":
         return False
-    win_w = max(int(getattr(window, "width", 0) or 1600), 800)
-    stack_ratio = design.left_stack_ratio(win_w)
-    # Peel the left side panel off the canvas.
-    created = _split_vertical(context, window, screen, view, stack_ratio)
-    if created is None:
-        return False
-    editors = [a for a in screen.areas if a.type == "VIEW_3D"]
-    if len(editors) < 2:
-        return False
-    left, right = sorted(editors, key=lambda a: a.x)
-    if left.width > right.width:
-        _swap_adjacent_areas(context, window, screen, left, right)
-        editors = [a for a in screen.areas if a.type == "VIEW_3D"]
-        left, right = sorted(editors, key=lambda a: a.x)
-    left.type = "PROPERTIES"
-    right.type = "VIEW_3D"
-    views = [a for a in screen.areas if a.type == "VIEW_3D"]
-    canvas = max(views, key=lambda a: a.width) if views else None
-    if canvas is None:
-        return False
-
-    # Peel right BIM panel from the canvas (~280 DIP).
-    bim_keep = max(0.72, min(0.88, 1.0 - design.RIGHT_BIM_RATIO))
-    if _split_vertical(context, window, screen, canvas, bim_keep) is None:
-        return False
-    views = sorted(
-        [a for a in screen.areas if a.type == "VIEW_3D"],
-        key=lambda a: a.x,
-    )
-    if len(views) < 2:
-        return False
-    # Keep the widest as canvas; convert the other (right pane) to PROPERTIES.
-    canvas = max(views, key=lambda a: a.width)
-    for a in views:
-        if a.as_pointer() != canvas.as_pointer():
-            a.type = "PROPERTIES"
-    props = sorted(
-        [a for a in screen.areas if a.type == "PROPERTIES"],
-        key=lambda a: a.x,
-    )
-    views = [a for a in screen.areas if a.type == "VIEW_3D"]
-    canvas = max(views, key=lambda a: a.width) if views else None
-    docks = [a for a in props if not _is_toolbar_area(a)]
-    bars = [a for a in props if _is_toolbar_area(a)]
-    if canvas is None or len(docks) < 1:
-        return False
-    bim = docks[-1]
-    if bim.x < canvas.x:
-        _swap_adjacent_areas(context, window, screen, bim, canvas)
-        props = sorted(
-            [a for a in screen.areas if a.type == "PROPERTIES"],
-            key=lambda a: a.x,
-        )
-        docks = [a for a in props if not _is_toolbar_area(a)]
-        bars = [a for a in props if _is_toolbar_area(a)]
-        views = [a for a in screen.areas if a.type == "VIEW_3D"]
-        canvas = max(views, key=lambda a: a.width) if views else None
-        bim = docks[-1] if docks else None
-    if canvas is None or bim is None:
-        return False
-    side_area = next(
-        (a for a in docks if a.as_pointer() != bim.as_pointer()),
-        None,
-    )
-    if side_area is None:
-        return False
-
-    keep = {
-        side_area.as_pointer(),
-        canvas.as_pointer(),
-        bim.as_pointer(),
-    }
-    keep.update(a.as_pointer() for a in bars)
-    for extra in list(screen.areas):
-        if extra.type in {"VIEW_3D", "PROPERTIES"} and extra.as_pointer() not in keep:
-            _close_area(context, window, screen, extra)
-    _tools, side, view, bim_rail = _shell_layout(screen)
-    return (
-        side is not None
-        and view is not None
-        and bim_rail is not None
-        and side.x < view.x < bim_rail.x
-        and bim_rail.width >= design.SIDE_PANEL_MIN_W
-        and bim_rail.width < view.width
-    )
+    return True
 
 
 def _shell_needs_rebuild(screen, window):
-    _tools, side, view, bim = _shell_layout(screen)
+    _ = window
     views = [a for a in screen.areas if a.type == "VIEW_3D"]
     props = [a for a in screen.areas if a.type == "PROPERTIES"]
-    toolbar = [a for a in props if _is_toolbar_area(a)]
-    docks = [a for a in props if not _is_toolbar_area(a)]
-    if len(views) != 1 or len(toolbar) != 1 or len(docks) != 2:
-        return True
-    if side is None or view is None or bim is None:
-        return True
-    if not (side.x < view.x < bim.x):
-        return True
-    scene = bpy.context.scene if bpy.context is not None else None
-    if bim.width < design.SIDE_PANEL_MIN_W and _panel_pinned(scene, "RIGHT"):
-        return True
-    if side.width < design.SIDE_PANEL_MIN_W and _panel_pinned(scene, "LEFT"):
-        return True
-    total = side.width + view.width + bim.width
-    if total > 0 and side.width / float(total) > _SIDE_MAX_RATIO:
-        return True
-    return False
+    return len(views) != 1 or len(props) != 1 or not _is_toolbar_area(props[0])
 
 
 def _open_nav():
-    """Shell: side panel, canvas, BIM panel. Tools are on the top bar."""
+    """Shell: tools on the top bar over one canvas."""
     try:
         context = bpy.context
         window = context.window
@@ -2510,7 +2248,6 @@ def _open_nav():
         _use_scene_context(screen)
         _style_view(context)
         _remove_unused_ui()
-        _arm_autocollapse()
     except Exception:
         traceback.print_exc()
     return None
@@ -2580,6 +2317,7 @@ def register():
     for cls in _SHELL_OPS:
         if not getattr(cls, "is_registered", False):
             bpy.utils.register_class(cls)
+    panes.register()
     from bl_operators.wm import WM_MT_splash, WM_MT_splash_about
     from bl_ui.space_properties import PROPERTIES_HT_header
     from bl_ui.space_statusbar import STATUSBAR_HT_header
@@ -2629,6 +2367,7 @@ def unregister():
         handlers.load_factory_startup_post.remove(_load_factory)
     _remove_ask_overlay()
     _remove_keymap()
+    panes.unregister()
     while _DRAW:
         cls, name, original = _DRAW.pop()
         setattr(cls, name, original)

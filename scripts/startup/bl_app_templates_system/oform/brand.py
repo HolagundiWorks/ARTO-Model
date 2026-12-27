@@ -192,6 +192,8 @@ def _style_tool_tiles(ui, colors):
 
 def apply_theme(context):
     """ARTO UI: white and light grey chrome on a white canvas."""
+    # The side panes close when the pointer leaves them.
+    context.preferences.view.menu_close_leave = True
     colors = palette()
     theme = context.preferences.themes[0]
     ui = theme.user_interface

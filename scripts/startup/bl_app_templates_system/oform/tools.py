@@ -11,6 +11,8 @@ import time
 
 import bmesh
 import bpy
+
+import panes
 from bpy.props import (
     BoolProperty,
     EnumProperty,
@@ -483,6 +485,9 @@ class _Tool:
             if region is not None:
                 x, y = event.mouse_region_x, event.mouse_region_y
                 if x < 0 or y < 0 or x >= region.width or y >= region.height:
+                    return {"PASS_THROUGH"}
+                # The side pane icons float on the canvas; a tool must not take them.
+                if panes.pointer(context, event):
                     return {"PASS_THROUGH"}
                 set_dyn_cursor(x, y)
         # Orbit, pan, and zoom stay on the middle mouse and the wheel.

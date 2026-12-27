@@ -40,7 +40,8 @@ ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It
 - App template with the ARTO look: light only, Carbon White and Blue, Noto Sans, the ARTO icon
 - SketchUp-aligned tools: Select, Eraser, Paint, Line, Freehand, Arc, Rectangle, Circle, Polygon, Push/Pull, Follow Me, Offset, Move, Rotate, Scale, Tape Measure, Protractor, Back Edges, Orbit, Pan, Zoom, Zoom Extents
 - Groups and Components (G / Ctrl+G, double-click to edit, Esc to close, Explode)
-- Shell: left tools with Properties and Ask side panels; Ask AI with Allow or Decline
+- Shell: tools on the top row; side panes as in ARTO Draft (icons at the canvas corners open Properties, Ask, Tips, BIM
+  and Take-off sync over the drawing, and close when the pointer leaves); Ask AI with Allow or Decline
 - SketchUp-like canvas: solid paper, RGB axes, no ground grid
 - SketchUp-style keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, plus N/J/X/K/Shift+L/Ctrl+G)
 - Axis locks, typed measurements, basic inference (endpoint, midpoint, on edge, on face, axis)

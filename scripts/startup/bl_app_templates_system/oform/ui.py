@@ -4,7 +4,7 @@
 
 """Menus, sidebars, status bar, keymap, theme, Ask AI, and factory scene.
 
-Layout mirrors O-Draft: menu → left modelling tools + side pane → canvas →
+Layout mirrors ARTO Draft: menu → left modelling tools + side pane → canvas →
 right BIM panel → status, with a fixed Ask strip over the viewport. Canvas is
 SketchUp-like (solid paper, axes, no ground grid).
 """
@@ -325,10 +325,10 @@ class OFORM_MT_file_export(Menu):
 
 
 class OFORM_MT_file_shilpi(Menu):
-    """Suite sync lives under File, matching O-Draft's ShilpiDB submenu."""
+    """Suite sync lives under File, matching ARTO Draft's Database submenu."""
 
     bl_idname = "OFORM_MT_file_shilpi"
-    bl_label = "ShilpiDB"
+    bl_label = "Database"
 
     def draw(self, _context):
         layout = self.layout
@@ -342,7 +342,7 @@ class OFORM_MT_file_shilpi(Menu):
         layout.separator()
         layout.operator("oform.bim_shilpi_push", text="Push IFC Sidecar")
         layout.operator("oform.bim_shilpi_pull", text="Pull IFC Sidecar")
-        layout.operator("oform.bim_set_office_id", text="AORMS Project Id…")
+        layout.operator("oform.bim_set_office_id", text="Project Id…")
 
 
 class OFORM_MT_file(Menu):
@@ -362,7 +362,7 @@ class OFORM_MT_file(Menu):
         layout.menu("OFORM_MT_file_import", text="Import")
         layout.menu("OFORM_MT_file_export", text="Export")
         layout.separator()
-        layout.menu("OFORM_MT_file_shilpi", text="ShilpiDB")
+        layout.menu("OFORM_MT_file_shilpi", text="Database")
         layout.separator()
         layout.operator("wm.quit_blender", text="Quit")
 
@@ -1293,7 +1293,7 @@ class OFORM_PT_tool_bar(Panel):
 
 
 class OFORM_PT_large_tool_set(Panel):
-    """O-Draft-style vertical modelling tool strip (left)."""
+    """ARTO Draft-style vertical modelling tool strip (left)."""
 
     bl_idname = "OFORM_PT_large_tool_set"
     bl_space_type = "PROPERTIES"
@@ -1584,14 +1584,14 @@ class OFORM_PT_bim(Panel):
         layout.operator("oform.bim_export_ifc", text="Export IFC…")
         layout.operator("oform.bim_import_ifc", text="Import IFC…")
         layout.separator()
-        layout.label(text="Suite take-off (O-Draft / O-CoreOp)")
+        layout.label(text="Suite take-off (ARTO Draft / ARTO)")
         layout.operator("oform.open_project", text="Open Project Folder…")
-        layout.operator("oform.bim_shilpi_connect", text="Connect ShilpiDB")
+        layout.operator("oform.bim_shilpi_connect", text="Connect Database")
         layout.operator("oform.bim_suite_push", text="Push BIM + Take-off")
         layout.operator("oform.bim_takeoff_status", text="Take-off Status")
         layout.operator("oform.live_sync_toggle", text="Toggle Live Sync")
         layout.operator("oform.bim_suite_list", text="List Drawings")
-        layout.operator("oform.bim_set_office_id", text="AORMS Id…")
+        layout.operator("oform.bim_set_office_id", text="Project Id…")
         tip = layout.row()
         tip.enabled = False
         root = str(scene.get("oform_project_root", "") or "")
@@ -1668,7 +1668,7 @@ class OFORM_OT_ask_decline(Operator):
 
 
 def _draw_ask_overlay():
-    """O-Draft command chrome: bottom-centre Ask bar (2 px top accent) or CAD/VCB.
+    """ARTO Draft command chrome: bottom-centre Ask bar (2 px top accent) or CAD/VCB.
 
     Ask text entry lives in the left side panel; this overlay mirrors the WinUI
     fixed AI strip (COMMAND_BAR.md) for confirm / VCB / idle cue.

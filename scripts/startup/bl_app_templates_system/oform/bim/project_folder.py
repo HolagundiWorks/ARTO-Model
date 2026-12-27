@@ -4,7 +4,7 @@
 
 """Open / bind an OSAS project folder created by O-Studio.
 
-Manifest ``osas.project.json`` links O-Draft, ARTO Model and ShilpiDB:
+Manifest ``osas.project.json`` links ARTO Draft, ARTO Model and Database:
 same ``drawing_id``, ``project_ref``, and project-scoped ``shilpi/project.vdb``.
 """
 
@@ -118,7 +118,7 @@ def set_live_sync(scene, enabled: bool) -> None:
 
 
 def open_project(context, root: str) -> tuple[bool, str, dict | None]:
-    """Bind folder, connect project ShilpiDB, optionally load form/model.blend."""
+    """Bind folder, connect project Database, optionally load form/model.blend."""
     import bpy
 
     from . import shilpi_client

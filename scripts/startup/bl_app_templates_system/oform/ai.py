@@ -165,7 +165,7 @@ def execute_tool(context, name, *, confirmed=False):
 
 
 def _external_ask(text):
-    """Optional bridge to O-Draft / custom ask command."""
+    """Optional bridge to ARTO Draft / custom ask command."""
     cmd = os.environ.get("OFORM_ASK_CMD", "").strip()
     if not cmd:
         return None

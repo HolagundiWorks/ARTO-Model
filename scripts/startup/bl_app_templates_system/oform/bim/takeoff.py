@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Suite take-off producer/consumer — ``hcw-takeoff-shilpi`` on shared ShilpiDB.
+"""Suite take-off producer/consumer — ``hcw-takeoff-shilpi`` on shared project database.
 
-Compatible with O-Draft ``takeoff.record`` and O-CoreOp ``ShilpiTakeoff.Read``.
+Compatible with ARTO Draft ``takeoff.record`` and ARTO ``ShilpiTakeoff.Read``.
 IFC file I/O stays in ``ifc4.py``; IFC semantic sidecar (kinds 20–21) in
 ``shilpi_ifc.py``. This module owns kinds 1 and 3–8 only.
 """
@@ -101,7 +101,7 @@ def _build_header(scene, state: str, levels: list, schedule: list) -> dict:
 
 
 def push_takeoff(context, *, replace: bool = True) -> tuple[bool, str]:
-    """Write O-CoreOp-compatible take-off records to the shared ShilpiDB."""
+    """Write ARTO-compatible take-off records to the shared project database."""
     scene = context.scene
     ok, message = connect(scene)
     if not ok:
@@ -194,7 +194,7 @@ def push_takeoff(context, *, replace: bool = True) -> tuple[bool, str]:
 
 
 def pull_takeoff_summary(context) -> tuple[bool, str, dict | None]:
-    """Read this drawing's take-off header + row counts from ShilpiDB."""
+    """Read this drawing's take-off header + row counts from Database."""
     scene = context.scene
     ok, message = connect(scene)
     if not ok:
@@ -245,7 +245,7 @@ def pull_takeoff_summary(context) -> tuple[bool, str, dict | None]:
 
 
 def list_suite_drawings(context) -> tuple[bool, str, list]:
-    """List all ``hcw-takeoff-shilpi`` headers on the shared server (O-CoreOp view)."""
+    """List all ``hcw-takeoff-shilpi`` headers on the shared server (ARTO view)."""
     scene = context.scene
     ok, message = connect(scene)
     if not ok:
@@ -280,7 +280,7 @@ def list_suite_drawings(context) -> tuple[bool, str, list]:
                 "levels": [lv.get("name") for lv in (doc.get("levels") or [])],
             }
         )
-    return True, "{} take-off drawing(s) on ShilpiDB".format(len(drawings)), drawings
+    return True, "{} take-off drawing(s) in the project database".format(len(drawings)), drawings
 
 
 def push_coherent(context) -> tuple[bool, str]:

@@ -357,7 +357,7 @@ def draw_properties_header(self, context):
 
 
 def draw_status(self, context):
-    """Command · unit dropdown · view · selection · VCB (O-Draft command bar)."""
+    """Command · unit dropdown · view · selection · VCB (ARTO Draft command bar)."""
     import units as units_mod
 
     layout = self.layout

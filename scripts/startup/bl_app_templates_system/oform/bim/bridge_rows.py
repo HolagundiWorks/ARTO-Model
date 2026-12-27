@@ -4,7 +4,7 @@
 
 """Map ARTO Model IFC-tagged meshes → hcw-aqc-bridge take-off rows (mm).
 
-Row JSON matches O-Draft ``bridge.export`` / O-CoreOp ``CadImporter`` payloads
+Row JSON matches ARTO Draft ``bridge.export`` / ARTO ``CadImporter`` payloads
 (see ``odraft-takeoff-records.json`` fixture). No plaster/paint/cost fields.
 """
 
@@ -38,7 +38,7 @@ def plan_bbox_mm(obj) -> tuple[float, float, float, float]:
 
 
 def compact_ref(prefix: str, global_id: str) -> str:
-    """O-Draft-style ref: letter + compact hex from GlobalId FNV."""
+    """ARTO Draft-style ref: letter + compact hex from GlobalId FNV."""
     n = suite_ids.fnv1a_32(global_id) & 0xFFFF
     return "{}{:X}".format(prefix, n)
 

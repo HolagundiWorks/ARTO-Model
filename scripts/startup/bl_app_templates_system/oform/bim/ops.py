@@ -445,8 +445,8 @@ class OFORM_OT_bim_inspect(Operator):
 
 class OFORM_OT_bim_shilpi_connect(Operator):
     bl_idname = "oform.bim_shilpi_connect"
-    bl_label = "Connect ShilpiDB"
-    bl_description = "Connect to the shared suite shilpid (same as O-Draft, 127.0.0.1:7420)"
+    bl_label = "Connect Database"
+    bl_description = "Connect to the shared suite shilpid (same as ARTO Draft, 127.0.0.1:7420)"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -461,19 +461,19 @@ class OFORM_OT_bim_shilpi_connect(Operator):
 
 class OFORM_OT_bim_shilpi_status(Operator):
     bl_idname = "oform.bim_shilpi_status"
-    bl_label = "ShilpiDB Status"
+    bl_label = "Database Status"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
         info = shilpi_ifc.status(context.scene)
         if info["connected"]:
             stats = info.get("stats") or {}
-            message = "ShilpiDB ok · {} records · drawing {}".format(
+            message = "Database ok · {} records · drawing {}".format(
                 stats.get("count", "?"),
                 (info.get("drawing_id") or "")[:8],
             )
         else:
-            message = "ShilpiDB offline · " + info["gateway"]
+            message = "Database offline · " + info["gateway"]
         context.scene.oform_status = message[:80]
         self.report({"INFO"}, message)
         return {"FINISHED"}
@@ -481,8 +481,8 @@ class OFORM_OT_bim_shilpi_status(Operator):
 
 class OFORM_OT_bim_shilpi_push(Operator):
     bl_idname = "oform.bim_shilpi_push"
-    bl_label = "Push IFC to ShilpiDB"
-    bl_description = "Store IFC/BIM semantics on the shared ShilpiDB for O-Draft / suite"
+    bl_label = "Push IFC to Database"
+    bl_description = "Store IFC/BIM semantics on the shared project database for ARTO Draft"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -497,8 +497,8 @@ class OFORM_OT_bim_shilpi_push(Operator):
 
 class OFORM_OT_bim_shilpi_pull(Operator):
     bl_idname = "oform.bim_shilpi_pull"
-    bl_label = "Pull IFC from ShilpiDB"
-    bl_description = "Load IFC/BIM semantics for this drawing_id from ShilpiDB"
+    bl_label = "Pull IFC from the project database"
+    bl_description = "Load IFC/BIM semantics for this drawing_id from the project database"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -513,8 +513,8 @@ class OFORM_OT_bim_shilpi_pull(Operator):
 
 class OFORM_OT_bim_set_office_id(Operator):
     bl_idname = "oform.bim_set_office_id"
-    bl_label = "Set AORMS Project Id"
-    bl_description = "Shared project_office_id used by O-Draft take-off / suite"
+    bl_label = "Set Project Id"
+    bl_description = "Shared project_office_id used by ARTO Draft take-off / suite"
     bl_options = {"REGISTER", "UNDO"}
 
     project_office_id: StringProperty(name="project_office_id", default="")
@@ -533,7 +533,7 @@ class OFORM_OT_bim_set_office_id(Operator):
 class OFORM_OT_bim_takeoff_push(Operator):
     bl_idname = "oform.bim_takeoff_push"
     bl_label = "Push Take-off (suite)"
-    bl_description = "Write hcw-takeoff-shilpi rows for O-Draft / O-CoreOp"
+    bl_description = "Write hcw-takeoff-shilpi rows for ARTO Draft / ARTO"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -549,7 +549,7 @@ class OFORM_OT_bim_takeoff_push(Operator):
 class OFORM_OT_bim_takeoff_status(Operator):
     bl_idname = "oform.bim_takeoff_status"
     bl_label = "Take-off Status"
-    bl_description = "Read this drawing's hcw-takeoff-shilpi header from ShilpiDB"
+    bl_description = "Read this drawing's hcw-takeoff-shilpi header from the project database"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -581,7 +581,7 @@ class OFORM_OT_bim_suite_push(Operator):
 class OFORM_OT_bim_suite_list(Operator):
     bl_idname = "oform.bim_suite_list"
     bl_label = "List Suite Take-offs"
-    bl_description = "List hcw-takeoff-shilpi drawings on the shared ShilpiDB"
+    bl_description = "List hcw-takeoff-shilpi drawings on the shared project database"
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -650,7 +650,7 @@ class OFORM_OT_save_project_model(Operator):
 class OFORM_OT_live_sync_toggle(Operator):
     bl_idname = "oform.live_sync_toggle"
     bl_label = "Toggle Live Sync"
-    bl_description = "Enable or disable live ShilpiDB sync for this project"
+    bl_description = "Enable or disable live database sync for this project"
     bl_options = {"REGISTER"}
 
     def execute(self, context):

@@ -608,7 +608,7 @@ static std::string wm_window_title_text(
     if (is_single && area && area->spacetype != SPACE_EMPTY) {
       return IFACE_(ED_area_name(area).c_str());
     }
-    return "O-Form";
+    return "ARTO Model";
   }
 
   /* This path may contain invalid UTF8 byte sequences on UNIX systems,
@@ -691,9 +691,9 @@ static std::string wm_window_title_text(
     }
   }
 
-  /* O-Form keeps Blender's version number for library compatibility, but the
+  /* ARTO Model keeps Blender's version number for library compatibility, but the
    * window title is the product name. */
-  win_title.append(" - O-Form");
+  win_title.append(" - ARTO Model");
 
   return win_title;
 }

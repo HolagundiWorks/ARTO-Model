@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Live sync between ARTO Model and the project ShilpiDB (shared with O-Draft / O-CoreOp).
+"""Live sync between ARTO Model and the project Database (shared with ARTO Draft / ARTO).
 
 Polls the take-off header ``source.exported`` timestamp. When another app writes
 a newer header, ARTO Model pulls IFC sidecar semantics. Local mesh edits debounce

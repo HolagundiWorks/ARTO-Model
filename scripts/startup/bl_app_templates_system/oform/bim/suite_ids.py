@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Shared suite identity for ShilpiDB take-off (O-Draft / O-CoreOp / ARTO Model).
+"""Shared suite identity for Database take-off (ARTO Draft / ARTO / ARTO Model).
 
 Ports ``SlotFor`` / ``MakeId`` from:
 - O-DRAFT ``crates/engine/src/cmd/takeoffrec.rs``
 - O-COREOP ``AQC.CadImport/ShilpiTakeoff.cs``
 
-Test vectors (must match O-CoreOp):
+Test vectors (must match ARTO):
   drawing_id ``0b7d9c34-1e6f-4f0b-8a13-9b2c7d5e41aa`` → slot 6389047
   drawing_id ``6f1c1b0e-7a52-4d0a-9c1e-2d8a3f4b5c60`` → slot 15751439
 """
@@ -54,7 +54,7 @@ def fnv1a_32(text: str) -> int:
 
 
 def slot_for(drawing_id: str) -> int:
-    """24-bit drawing slot — identical to O-CoreOp ``ShilpiTakeoff.SlotFor``."""
+    """24-bit drawing slot — identical to ARTO ``ShilpiTakeoff.SlotFor``."""
     h = fnv1a_32(drawing_id)
     slot = (h ^ (h >> 24)) & 0xFFFFFF
     return 1 if slot == 0 else slot
@@ -141,7 +141,7 @@ def persist_slot(scene, drawing_id: str, slot: int) -> None:
 
 
 def resolve_slot(scene, client, *, header_kind: int = KIND_TO_HEADER) -> tuple[str, int]:
-    """Claim a take-off slot for this drawing (probe like O-Draft).
+    """Claim a take-off slot for this drawing (probe like ARTO Draft).
 
     ``client`` must provide ``get_record(id) -> Record|None`` with UTF-8 JSON payload.
     """
@@ -173,7 +173,7 @@ def resolve_slot(scene, client, *, header_kind: int = KIND_TO_HEADER) -> tuple[s
 
 
 def assert_slot_vectors() -> None:
-    """Raise if suite slot algorithm drifts from O-CoreOp."""
+    """Raise if suite slot algorithm drifts from ARTO."""
     cases = (
         ("0b7d9c34-1e6f-4f0b-8a13-9b2c7d5e41aa", 6389047),
         ("6f1c1b0e-7a52-4d0a-9c1e-2d8a3f4b5c60", 15751439),
@@ -182,7 +182,7 @@ def assert_slot_vectors() -> None:
         got = slot_for(drawing_id)
         if got != expected:
             raise AssertionError(
-                "slot_for({!r}) = {} != {} (O-CoreOp vector)".format(
+                "slot_for({!r}) = {} != {} (ARTO vector)".format(
                     drawing_id, got, expected
                 )
             )

@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""IFC semantic sidecar on ShilpiDB (kinds 20–21).
+"""IFC semantic sidecar on Database (kinds 20–21).
 
 Shares ``drawing_id`` / slot with suite take-off (``takeoff.py``, kinds 1+3–8)
-so O-Draft / O-CoreOp / ARTO Model join on one identity. O-CoreOp take-off UI
+so ARTO Draft / ARTO / ARTO Model join on one identity. ARTO take-off UI
 ignores kinds 20–21; use ``takeoff.push_takeoff`` for BOQ import.
 """
 

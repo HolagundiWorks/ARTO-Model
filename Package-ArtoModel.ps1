@@ -38,5 +38,11 @@ $unwanted = @(
 foreach ($pattern in $unwanted) {
     Get-ChildItem (Join-Path $Out $pattern) -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
 }
+# The DWG reader, a small program of its own beside the app. It needs the .NET 10 SDK to build.
+# $env:ACadSharpDir names a folder that already holds ACadSharp.dll, to build without NuGet.
+$reader = @((Join-Path $PSScriptRoot 'tools\arto-dwg\arto-dwg.csproj'), '-c', 'Release', '-o', (Join-Path $Out 'dwg'), '--nologo', '-v', 'quiet')
+if ($env:ACadSharpDir) { $reader += "-p:ACadSharpDir=$env:ACadSharpDir" }
+dotnet publish @reader
+if ($LASTEXITCODE) { throw 'The DWG reader did not build.' }
 $size = (Get-ChildItem $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 "ARTO Model app: {0:N0} MB in {1}" -f $size, (Resolve-Path $Out).Path

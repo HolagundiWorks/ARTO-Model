@@ -20,8 +20,10 @@ import bmesh
 import numpy as np
 from mathutils import Vector
 
+import geom
 import groups
 import inference
+import linework
 import mesh_cache
 
 # OS-like double-click window (seconds) and movement tolerance (px).
@@ -80,6 +82,12 @@ def _select_edge(bm, edge):
 
 
 def _select_face(bm, face):
+    """Select a face with everything seen as part of it."""
+    for part in geom.surface(face):
+        _select_part(part)
+
+
+def _select_part(face):
     face.select = True
     for edge in face.edges:
         edge.select = True
@@ -134,11 +142,10 @@ def select_entity(bm, hit, extend=False):
     if kind == "vert":
         elem.select = True
     elif kind == "edge":
-        _select_edge(bm, elem)
+        for edge in linework.curve_of(bm, elem):
+            _select_edge(bm, edge)
     elif kind == "face":
-        elem.select = True
-        for vert in elem.verts:
-            vert.select = True
+        _select_face(bm, elem)
 
 
 def select_related(bm, hit, extend=False, *, mouse=None, context=None):
@@ -220,6 +227,7 @@ def pick_mesh(context, bm, mouse, prefer_face=False):
         dist = np.full(len(mesh.edges), np.inf)
         t = np.clip(t[usable], 0.0, 1.0)
         dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[:, None], pointer)
+        dist[~mesh.shown()] = np.inf
         i = mesh_cache.nearest(dist, EDGE_PX)
         best_edge = bm.edges[i] if i is not None else None
 
@@ -250,7 +258,10 @@ def apply_click(context, bm, mouse, count, extend=False):
     if count >= 1:
         container = groups.pick_container(context, mouse)
     if container is not None and count == 1:
-        groups.set_entity(context, container)
+        if extend:
+            groups.add_entity(context, container)
+        else:
+            groups.set_entity(context, container)
         clear_mesh_selection(bm)
         return "entity"
     if container is not None and count >= 2:

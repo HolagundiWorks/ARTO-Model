@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""File exchange: OBJ and DXF.
+"""File exchange: OBJ, DXF, DWG and SketchUp.
 
 OBJ uses Blender's importer. DXF reads and writes lines, polylines, circles,
-arcs, and 3D faces.
+arcs, and 3D faces. DWG is read by the arto-dwg program beside the app, which expands
+blocks and writes plain lines and faces. SketchUp files are read by Rhino, if it is installed.
 """
 
 from __future__ import annotations
@@ -200,11 +201,123 @@ def import_dxf(context, path):
         faces.extend(entity_faces)
     if not loops and not faces:
         return False, "DXF has no drawable entities"
+    obj = _drawing_object(context, path, loops, faces)
+    return True, "Imported {} ({} edges, {} faces)".format(obj.name, len(obj.data.edges), len(obj.data.polygons))
+
+
+def _dwg_reader():
+    return os.environ.get("ARTO_DWG") or os.path.join(os.path.dirname(bpy.app.binary_path), "dwg", "arto-dwg.exe")
+
+
+def import_dwg(context, path):
+    """Read a DWG through arto-dwg and place it as one group."""
+    import subprocess
+    import tempfile
+
+    reader = _dwg_reader()
+    if not os.path.isfile(reader):
+        return False, "The DWG reader is missing: " + reader
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "drawing.txt")
+        try:
+            done = subprocess.run([reader, path, out], capture_output=True, text=True, timeout=300,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return False, "The DWG reader did not run: {}".format(error)
+        if done.returncode or not os.path.isfile(out):
+            message = (done.stderr or "").strip()
+            return False, message or "This DWG cannot be read. ARTO Model needs the .NET 10 runtime to read DWG"
+        loops, faces, skipped = _read_shapes(out)
+    if not loops and not faces:
+        return False, "The DWG has no lines or faces in model space"
+    obj = _drawing_object(context, path, loops, faces)
+    return True, "Imported {} ({} edges, {} faces; {} text and other objects left out)".format(
+        obj.name, len(obj.data.edges), len(obj.data.polygons), skipped)
+
+
+def _read_shapes(out):
+    """The lines and faces a reader program wrote."""
+    loops = []
+    faces = []
+    with open(out, encoding="utf-8") as handle:
+        skipped = handle.readline().split()[2]
+        for line in handle:
+            part = line.split()
+            if not part:
+                continue
+            closed = part[0] == "L" and part[1] == "1"
+            values = [float(value) for value in part[2 if part[0] == "L" else 1:]]
+            points = list(zip(values[0::3], values[1::3], values[2::3]))
+            if part[0] == "F":
+                faces.append(points)
+            else:
+                loops.append(points + points[:1] if closed else points)
+    return loops, faces, skipped
+
+
+def _rhino():
+    """The newest Rhino installed, which can read SketchUp files."""
+    import glob
+
+    named = os.environ.get("ARTO_RHINO")
+    if named:
+        return named
+    found = glob.glob(os.path.join(os.environ.get("ProgramFiles", ""), "Rhino *", "System", "Rhino.exe"))
+    return max(found, key=lambda p: int("".join(c for c in p.split("Rhino ")[1].split(os.sep)[0] if c.isdigit()) or 0),
+               default="")
+
+
+def import_skp(context, path):
+    """Have Rhino read a SketchUp file, and place what it finds as one group with flat faces merged."""
+    import subprocess
+    import tempfile
+
     import bmesh
 
-    mesh = bpy.data.meshes.new("DXF")
-    obj = bpy.data.objects.new(os.path.splitext(os.path.basename(path))[0] or "DXF", mesh)
-    context.collection.objects.link(obj)
+    import linework
+
+    rhino = _rhino()
+    if not os.path.isfile(rhino):
+        return False, "Reading .skp needs Rhino 7 or later. Or export OBJ, IFC or DXF from SketchUp and import that"
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rhino_skp.py")
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "model.txt")
+        command = '"{}" /nosplash /notemplate /runscript="_-RunPythonScript (""{}"")"'.format(rhino, script)
+        try:
+            subprocess.run(command, env=dict(os.environ, ARTO_SKP_IN=path, ARTO_SKP_OUT=out), timeout=240)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return False, "Rhino did not finish: {}".format(error)
+        if not os.path.isfile(out):
+            return False, "Rhino could not read this file. Open Rhino once to check that it starts"
+        loops, faces, skipped = _read_shapes(out)
+    if not loops and not faces:
+        return False, "The file has no faces or lines"
+    obj = _drawing_object(context, path, loops, faces)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    # Rhino hands faces over as triangles and quads; put the flat ones back together.
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-5)
+    bm.normal_update()
+    for face in bm.faces:
+        face.select = False
+    linework.merge_faces(bm)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return True, "Imported {} ({} faces; {} other objects left out)".format(obj.name, len(obj.data.polygons), skipped)
+
+
+def _drawing_object(context, path, loops, faces):
+    """Imported lines and faces, as a group of their own."""
+    import bmesh
+
+    import groups
+
+    mesh = bpy.data.meshes.new("Drawing")
+    obj = bpy.data.objects.new(os.path.splitext(os.path.basename(path))[0] or "Drawing", mesh)
+    context.scene.collection.objects.link(obj)
+    obj[groups.PROP_KIND] = groups.KIND_GROUP
+    obj.show_name = False
     bm = bmesh.new()
     index = {}
 
@@ -240,9 +353,7 @@ def import_dxf(context, path):
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
-    return True, "Imported {} ({} edges, {} faces)".format(
-        obj.name, len(mesh.edges), len(mesh.polygons)
-    )
+    return obj
 
 
 def export_dxf(context, path):
@@ -347,6 +458,32 @@ class _Exchange(Operator):
         context.scene.oform_status = message[:120]
         self.report({"INFO"} if ok else {"ERROR"}, message)
         return {"FINISHED"} if ok else {"CANCELLED"}
+
+
+@_register
+class OFORM_OT_import_dwg(_Exchange):
+    bl_idname = "oform.import_dwg"
+    bl_label = "Import DWG"
+    bl_description = "Import the lines and faces of a DWG drawing as one group. Text and hatches are left out"
+    filename_ext = ".dwg"
+    filter_glob: StringProperty(default="*.dwg", options={"HIDDEN"})
+
+    def execute(self, context):
+        ok, message = import_dwg(context, self.filepath)
+        return self._finish(context, ok, message)
+
+
+@_register
+class OFORM_OT_import_skp(_Exchange):
+    bl_idname = "oform.import_skp"
+    bl_label = "Import SketchUp"
+    bl_description = "Import a .skp model as one group. Needs Rhino, which reads it in the background"
+    filename_ext = ".skp"
+    filter_glob: StringProperty(default="*.skp", options={"HIDDEN"})
+
+    def execute(self, context):
+        ok, message = import_skp(context, self.filepath)
+        return self._finish(context, ok, message)
 
 
 @_register

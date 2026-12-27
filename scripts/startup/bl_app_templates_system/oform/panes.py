@@ -20,10 +20,27 @@ from gpu_extras.batch import batch_for_shader
 # (pane, title) from top to bottom of the right strip.
 SECTIONS = (
     ("info", "Entity Info"),
+    ("materials", "Materials"),
     ("tips", "Tips"),
 )
 # The left strip: a title for each run of tools in the Large Tool Set (ui._LARGE_TOOL_SET).
 TOOL_SECTIONS = ("Select", "Draw", "Modify", "Construction", "Camera")
+_SOLIDS = (
+    ("oform.boolean_trim", "Trim"),
+    ("oform.boolean_union", "Union"),
+    ("oform.boolean_subtract", "Subtract"),
+    ("oform.boolean_intersect", "Intersect"),
+    ("oform.boolean_outer_shell", "Outer Shell"),
+    ("oform.solid_inspect", "Inspect"),
+)
+_LINEWORK = (
+    ("oform.intersect_faces", "Intersect"),
+    ("oform.weld_edges", "Weld Edges"),
+    ("oform.explode_curve", "Explode Curve"),
+    ("oform.make_faces", "Make Faces"),
+    ("oform.erase_stray", "Erase Stray"),
+    ("oform.merge_faces", "Merge Faces"),
+)
 # Names too long for half a pane.
 _SHORT = {"oform.make_component": "Component"}
 # ARTO Draft's sizes at 100% display scale.
@@ -125,20 +142,22 @@ def tool_groups():
         elif run:
             groups.append(tuple(run))
             run = []
-    return tuple(zip(TOOL_SECTIONS, groups))
+    return tuple(zip(TOOL_SECTIONS, groups)) + (("Solid Tools", _SOLIDS), ("Edges and Faces", _LINEWORK))
 
 
 def current(context, side="right"):
     """The pane on show on a side, or nothing."""
     if _open[side] or side == "left":
         return _open[side]
+    if getattr(context.scene, "oform_tool", "") == "oform.tool_paint":
+        return "materials"
     return "info" if _selected(context) else ""
 
 
 def strip(region, side="right"):
     """A strip's rectangle and each icon's, in region pixels."""
     s = _scale()
-    names = TOOL_SECTIONS if side == "left" else tuple(name for name, _title in SECTIONS)
+    names = tuple(title for title, _group in tool_groups()) if side == "left" else tuple(name for name, _title in SECTIONS)
     x0 = _MARGIN * s if side == "left" else region.width - (_MARGIN + _STRIP) * s
     top = region.height - _TOP * s
     height = (8 + len(names) * _ICON + (len(names) - 1) * 2) * s
@@ -171,6 +190,9 @@ def _info(context):
     obj = groups.context_object(context, create=False)
     entity = groups.get_entity(context)
     lines = ["Context: " + (obj.name if obj else "—")]
+    second = groups.get_second(context)
+    if second is not None:
+        lines.append("2 solids selected; with " + second.name)
     if entity is not None:
         lines += ["Entity: " + entity.name, "Kind: " + groups.kind_of(entity)]
         if entity.type == "MESH":
@@ -179,11 +201,19 @@ def _info(context):
         import bmesh
 
         bm = bmesh.from_edit_mesh(obj.data)
-        faces = [f for f in bm.faces if f.select]
-        edges = [e for e in bm.edges if e.select]
+        import geom
+
+        # Faces joined by hidden seams count as the one surface they look like.
+        faces, counted = [], set()
+        for face in bm.faces:
+            if face.select and face not in counted:
+                parts = geom.surface(face)
+                counted.update(parts)
+                faces.append(parts)
+        edges = [e for e in bm.edges if e.select and not geom.is_seam(e)]
         lines.append("Faces {} · Edges {} · Points {}".format(len(faces), len(edges), sum(v.select for v in bm.verts)))
         if len(faces) == 1:
-            lines.append("Area: {:.3f} m²".format(faces[0].calc_area()))
+            lines.append("Area: {:.3f} m²".format(sum(part.calc_area() for part in faces[0])))
         if len(edges) == 1:
             lines.append("Length: {:.3f} m".format(edges[0].calc_length()))
     buttons = (("Make Group", "make_group"), ("Explode", "explode"), ("Edit Group", "enter_group"),
@@ -214,7 +244,13 @@ def body(context, region, side="right"):
         title, texts, buttons = name, (), tuple((_SHORT.get(op, label), op) for op, label in dict(tool_groups())[name])
     else:
         title = dict(SECTIONS)[name]
-        texts, buttons = _info(context) if name == "info" else _tips(context)
+        if name == "materials":
+            import materials
+
+            texts = ("Pick one, then click a face.",)
+            buttons = tuple((label, "material:" + label) for label in materials.BY_NAME)
+        else:
+            texts, buttons = _info(context) if name == "info" else _tips(context)
     size = 11 * s
     y = top - _ROW * s
     rows = [(title, left + 8 * s, y + 7 * s, _BLUE, size * 1.05)]
@@ -231,7 +267,7 @@ def body(context, region, side="right"):
             y -= (_ROW + _GAP) * s
         x = left + 8 * s + column * (half + _GAP * s)
         # Entity Info fills an odd last row; the tools keep to their two columns.
-        wide = side == "right" and column == 0 and index == len(buttons) - 1
+        wide = side == "right" and name == "info" and column == 0 and index == len(buttons) - 1
         placed.append((label, op, (x, y, right - 8 * s if wide else x + half, y + _ROW * s)))
     return (left, y - 8 * s, right, top), rows, placed
 
@@ -302,10 +338,27 @@ def _glyph(idname, x, y, size):
     batch_for_shader(shader, "TRI_FAN", {"pos": corners, "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1))}).draw(shader)
 
 
-def _icon(section, rect, color):
-    """A list for Entity Info, a question mark for Tips."""
+def _lines_icon(rect):
+    """Two crossing lines, for the Edges and Faces section."""
     s = _scale()
     x, y = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    shader.uniform_float("color", _INK)
+    points = ((x - 7 * s, y - 5 * s), (x + 7 * s, y + 5 * s), (x - 5 * s, y + 7 * s), (x + 3 * s, y - 7 * s))
+    batch_for_shader(shader, "LINES", {"pos": points}).draw(shader)
+
+
+def _icon(section, rect, color):
+    """A list for Entity Info, swatches for Materials, a question mark for Tips."""
+    s = _scale()
+    x, y = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    if section == "materials":
+        import materials
+
+        for index, label in enumerate(("Brick", "Grass", "Teak wood", "Water")):
+            left, low = x + (index % 2) * 8 * s - 7 * s, y - (index // 2) * 8 * s
+            _rounded((left, low, left + 6 * s, low + 6 * s), materials.BY_NAME[label][0] + (1.0,), s)
+        return
     if section == "tips":
         blf.size(0, 15 * s)
         width, height = blf.dimensions(0, "?")
@@ -331,7 +384,10 @@ def _draw_side(context, region, side, active):
             elif section == name:
                 _rounded(rect, _HOVER, 4 * s)
             gpu.state.blend_set("ALPHA")
-            _glyph(active if active in tools else tools[0], rect[0] + 2 * s, rect[1] + 2 * s, 20 * s)
+            if section == "Edges and Faces":
+                _lines_icon(rect)
+            else:
+                _glyph(active if active in tools else tools[0], rect[0] + 2 * s, rect[1] + 2 * s, 20 * s)
         else:
             if section == name:
                 _rounded(rect, _MARK, 4 * s)
@@ -350,6 +406,14 @@ def _draw_side(context, region, side, active):
         if side == "left":
             gpu.state.blend_set("ALPHA")
             _glyph(op, button[0] + 4 * s, button[1] + 4 * s, 16 * s)
+            _text(label, button[0] + 24 * s, button[1] + 7 * s, _INK, 11 * s)
+        elif op.startswith("material:"):
+            import materials
+
+            if label == context.scene.get("oform_material", ""):
+                _floating(button, _MARK, 4)
+            _rounded((button[0] + 4 * s, button[1] + 4 * s, button[0] + 20 * s, button[3] - 4 * s),
+                     materials.BY_NAME[label][0] + (1.0,), 3 * s)
             _text(label, button[0] + 24 * s, button[1] + 7 * s, _INK, 11 * s)
         else:
             width = blf.dimensions(0, label)[0]
@@ -390,6 +454,15 @@ def _run(op):
     """Press a pane's button."""
     import tools
 
+    if op.startswith("material:"):
+        import materials
+
+        name = op.split(":", 1)[1]
+        bpy.context.scene["oform_material"] = name
+        tools._prop(bpy.context.scene, "oform_color", materials.BY_NAME[name][0])
+        if getattr(bpy.context.scene, "oform_tool", "") != "oform.tool_paint":
+            tools._later("tool_paint")
+        return
     if any(op == tool for _title, group in tool_groups() for tool, _label in group):
         tools._later(op.split(".")[1])
         return

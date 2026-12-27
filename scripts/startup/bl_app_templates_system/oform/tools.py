@@ -31,7 +31,9 @@ if _HERE not in sys.path:
 
 import geom
 import groups
+import materials
 import inference
+import linework
 import poweruser
 import selection
 import solids
@@ -374,6 +376,7 @@ def _edit(context):
 
 
 def _commit(obj):
+    bmesh.from_edit_mesh(obj.data).normal_update()
     bmesh.update_edit_mesh(obj.data)
     mesh_cache.touch()
 
@@ -856,7 +859,6 @@ class OFORM_OT_polygon(Operator):
 
 
 _FREEHAND_BUF = []
-_FOLLOW_PATH = []
 
 
 class OFORM_OT_freehand(Operator):
@@ -902,16 +904,17 @@ class OFORM_OT_follow_me(Operator):
     face_index: IntProperty(default=-1)
 
     def execute(self, context):
-        _obj, bm = _edit(context)
+        obj, bm = _edit(context)
         face = geom.selected_face(bm, self.face_index)
-        path = list(_FOLLOW_PATH)
-        if not path:
-            path = geom.ordered_path_coords([edge for edge in bm.edges if edge.select])
-        if face is None or len(path) < 2:
-            self.report({"WARNING"}, "Select a path of edges, then a profile face")
+        edges = [edge for edge in bm.edges if edge.select and (face is None or face not in edge.link_faces)]
+        path, closed = geom.ordered_path(edges)
+        if face is None or not geom.follow_me(bm, face, path, closed):
+            self.report({"WARNING"}, "Select one run of edges, or a face, then a profile face across it")
             return {"CANCELLED"}
-        geom.follow_me(bm, face, path)
-        _commit(_obj)
+        for elem in (*bm.verts, *bm.edges, *bm.faces):
+            elem.select = False
+        _commit(obj)
+        mesh_cache.touch()
         return {"FINISHED"}
 
 
@@ -1214,11 +1217,15 @@ class OFORM_OT_paint(Operator):
 
     face_index: IntProperty(default=-1)
     color: FloatVectorProperty(size=3, default=(0.8, 0.8, 0.8))
+    material: StringProperty(default="")
 
     def execute(self, context):
         obj, bm = _edit(context)
         face = geom.selected_face(bm, self.face_index)
-        geom.paint_face(obj, bm, face, self.color)
+        color, alpha = self.color, 1.0
+        if self.material in materials.BY_NAME:
+            color, alpha = materials.stored(self.material)
+        geom.paint_face(obj, bm, face, color, name=self.material, alpha=alpha)
         _commit(obj)
         return {"FINISHED"}
 
@@ -1323,23 +1330,24 @@ class OFORM_OT_instance_component(Operator):
         return {"FINISHED"}
 
 
-def _boolean_operands(context):
-    """Active mesh = target; another selected mesh = tool. Or entity pair."""
-    view = context.view_layer.objects
-    active = view.active
-    selected = [obj for obj in context.selected_objects if obj.type == "MESH"]
-    entity = groups.get_entity(context)
-    if entity is not None and entity.type == "MESH":
-        others = [obj for obj in selected if obj != entity and obj.type == "MESH"]
-        if others:
-            return entity, others[0]
-    if active is not None and active.type == "MESH":
-        others = [obj for obj in selected if obj != active]
-        if others:
-            return active, others[0]
-    if len(selected) >= 2:
-        return selected[0], selected[1]
-    return None, None
+def _solid_tool(context, operation, keep_other=False):
+    """Combine the two selected groups. The first is kept; the other goes, except for Trim."""
+    target, other = groups.get_entity(context), groups.get_second(context)
+    if target is None or other is None:
+        return False, "Select two solid groups: click one, then Shift+click the other"
+    current = groups.context_object(context)
+    if context.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    ok, message = solids.boolean_objects(context, target, other, operation)
+    if ok:
+        if not keep_other:
+            mesh = other.data
+            bpy.data.objects.remove(other, do_unlink=True)
+            if not mesh.users:
+                bpy.data.meshes.remove(mesh)
+        groups.set_entity(context, target)
+    groups.set_context(context, current)
+    return ok, message
 
 
 class OFORM_OT_boolean(Operator):
@@ -1360,29 +1368,10 @@ class OFORM_OT_boolean(Operator):
     )
 
     def execute(self, context):
-        target, tool = _boolean_operands(context)
-        if target is None or tool is None:
-            hint = (
-                "Solid Boolean: select two closed meshes in Object mode "
-                "(active = keep). Use rail Solids or Solids menu."
-            )
-            self.report({"WARNING"}, hint)
-            _status(context, hint)
-            return {"CANCELLED"}
-        if context.mode != "OBJECT":
-            bpy.ops.object.mode_set(mode="OBJECT")
-        ok, message = solids.boolean_objects(context, target, tool, self.operation)
-        if not ok:
-            self.report({"ERROR"}, message)
-            _status(context, message)
-            return {"CANCELLED"}
-        # Keep target; deselect tool so the result is clear.
-        for obj in context.selected_objects:
-            obj.select_set(obj == target)
-        context.view_layer.objects.active = target
+        ok, message = _solid_tool(context, self.operation)
         _status(context, message)
-        self.report({"INFO"}, message)
-        return {"FINISHED"}
+        self.report({"INFO"} if ok else {"WARNING"}, message)
+        return {"FINISHED"} if ok else {"CANCELLED"}
 
 
 class OFORM_OT_boolean_union(Operator):
@@ -1415,6 +1404,81 @@ class OFORM_OT_boolean_intersect(Operator):
         return bpy.ops.oform.boolean(operation="INTERSECT")
 
 
+class _Linework:
+    """An edit to the lines and faces being worked in."""
+
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        obj, bm = _edit(context)
+        message = self.run(context, obj, bm)
+        obj, bm = _edit(context)
+        bm.normal_update()
+        _commit(obj)
+        mesh_cache.touch()
+        _status(context, message)
+        self.report({"INFO"}, message)
+        return {"FINISHED"}
+
+
+class OFORM_OT_intersect_faces(_Linework, Operator):
+    bl_idname = "oform.intersect_faces"
+    bl_label = "Intersect Faces"
+    bl_description = "Add lines where faces cross. With a group selected, cut the model where the group meets it"
+
+    def run(self, context, obj, _bm):
+        other = groups.get_entity(context)
+        added = linework.intersect(context, obj, other)
+        return "Intersect added {} lines".format(added) if added > 0 else "Nothing crosses"
+
+
+class OFORM_OT_weld_edges(_Linework, Operator):
+    bl_idname = "oform.weld_edges"
+    bl_label = "Weld Edges"
+    bl_description = "Join the selected lines into one curve, selected by one click"
+
+    def run(self, _context, _obj, bm):
+        count = linework.weld(bm)
+        return "Welded {} lines into a curve".format(count) if count else "Select two or more lines to weld"
+
+
+class OFORM_OT_explode_curve(_Linework, Operator):
+    bl_idname = "oform.explode_curve"
+    bl_label = "Explode Curve"
+    bl_description = "Turn a welded curve back into separate lines"
+
+    def run(self, _context, _obj, bm):
+        return "Exploded {} lines".format(linework.explode_curve(bm))
+
+
+class OFORM_OT_make_faces(_Linework, Operator):
+    bl_idname = "oform.make_faces"
+    bl_label = "Make Faces"
+    bl_description = "Fill closed flat loops of lines with faces"
+
+    def run(self, _context, _obj, bm):
+        return "Made {} faces".format(linework.make_faces(bm))
+
+
+class OFORM_OT_merge_faces(_Linework, Operator):
+    bl_idname = "oform.merge_faces"
+    bl_label = "Merge Faces"
+    bl_description = "Turn flat triangulated areas back into single faces"
+
+    def run(self, _context, _obj, bm):
+        count = linework.merge_faces(bm)
+        return "Merged faces: {} lines removed".format(count) if count else "Nothing to merge"
+
+
+class OFORM_OT_erase_stray(_Linework, Operator):
+    bl_idname = "oform.erase_stray"
+    bl_label = "Erase Stray Lines"
+    bl_description = "Delete every line that does not bound a face. Guides stay"
+
+    def run(self, _context, _obj, bm):
+        return "Erased {} stray lines".format(linework.erase_stray(bm))
+
+
 class OFORM_OT_solid_inspect(Operator):
     bl_idname = "oform.solid_inspect"
     bl_label = "Inspect Solid"
@@ -1422,7 +1486,7 @@ class OFORM_OT_solid_inspect(Operator):
     bl_options = {"REGISTER"}
 
     def execute(self, context):
-        obj = context.view_layer.objects.active
+        obj = groups.get_entity(context) or context.view_layer.objects.active
         if obj is None or obj.type != "MESH":
             self.report({"WARNING"}, "Select a mesh object")
             return {"CANCELLED"}
@@ -1445,23 +1509,11 @@ class OFORM_OT_boolean_trim(Operator):
     bl_options = {"UNDO"}
 
     def execute(self, context):
-        target, tool = _boolean_operands(context)
-        if target is None or tool is None:
-            hint = "Trim: select two solids (active = keep/trim target)"
-            self.report({"WARNING"}, hint)
-            _status(context, hint)
-            return {"CANCELLED"}
-        if context.mode != "OBJECT":
-            bpy.ops.object.mode_set(mode="OBJECT")
-        # Snapshot cutter — DIFFERENCE deletes overlapping volume from target only.
-        ok, message = solids.boolean_objects(context, target, tool, "DIFFERENCE")
-        if not ok:
-            self.report({"ERROR"}, message)
-            _status(context, message)
-            return {"CANCELLED"}
-        _status(context, "Trim complete (cutter kept)")
-        self.report({"INFO"}, "Trim complete")
-        return {"FINISHED"}
+        ok, message = _solid_tool(context, "DIFFERENCE", keep_other=True)
+        message = "Trim complete (the second solid is kept)" if ok else message
+        _status(context, message)
+        self.report({"INFO"} if ok else {"WARNING"}, message)
+        return {"FINISHED"} if ok else {"CANCELLED"}
 
 
 class OFORM_OT_boolean_outer_shell(Operator):
@@ -2049,10 +2101,12 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
         elif self._axis == "Z":
             axis = Vector((0.0, 0.0, 1.0))
         delta = axis.normalized() * distance
-        base = [vert.co.copy() for vert in face.verts]
-        lifted = [co + delta for co in base]
-        strokes = [lifted + [lifted[0]]]
-        strokes.extend([[a, b] for a, b in zip(base, lifted)])
+        # The outline of the whole surface, its openings too.
+        parts = set(geom.surface(face))
+        border = [edge for part in parts for edge in part.edges
+                  if sum(other in parts for other in edge.link_faces) <= 1]
+        strokes = [[edge.verts[0].co + delta, edge.verts[1].co + delta] for edge in border]
+        strokes.extend([[vert.co.copy(), vert.co + delta] for vert in {v for edge in border for v in edge.verts}])
         set_preview_strokes(strokes)
 
     def _distance(self, context, event):
@@ -2161,7 +2215,7 @@ class OFORM_OT_tool_paint(Operator, _Tool):
     def invoke(self, context, _event):
         if _prop(context.scene, "oform_color") is None:
             pass
-        return self._start(context, "Click a face to paint. Keys 1-8 pick a color")
+        return self._start(context, "Pick a material at the top right, then click a face")
 
     def modal(self, context, event):
         # Number keys also match the measurement buffer. Pick the color first.
@@ -2178,6 +2232,7 @@ class OFORM_OT_tool_paint(Operator, _Tool):
             }
             color = COLORS[table[event.type]]
             _prop(context.scene, "oform_color", color)
+            context.scene["oform_material"] = ""
             _status(context, "Paint color {:d}. Click a face".format(table[event.type] + 1))
             return {"RUNNING_MODAL"}
         handled = self._event(context, event)
@@ -2192,7 +2247,8 @@ class OFORM_OT_tool_paint(Operator, _Tool):
             _commit(obj)
             bm.faces.ensure_lookup_table()
             color = _prop(context.scene, "oform_color") or COLORS[0]
-            _do(bpy.ops.oform.paint, face_index=face.index, color=color)
+            _do(bpy.ops.oform.paint, face_index=face.index, color=color,
+                material=context.scene.get("oform_material", ""))
             return {"RUNNING_MODAL"}
         return {"RUNNING_MODAL"}
 
@@ -2717,7 +2773,7 @@ class OFORM_OT_tool_follow_me(Operator, _Tool):
     bl_label = "Follow Me"
 
     def invoke(self, context, _event):
-        return self._start(context, "Select a path of edges, then click the profile face (J)")
+        return self._start(context, "Click the path (an edge, or a face for its outline), then the profile face (J)")
 
     def modal(self, context, event):
         handled = self._event(context, event)
@@ -2726,23 +2782,16 @@ class OFORM_OT_tool_follow_me(Operator, _Tool):
         if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             obj, bm = _edit(context)
             face = _face_under_mouse(context, bm, event)
-            if face is None:
+            chosen = [edge for edge in bm.edges if edge.select and (face is None or face not in edge.link_faces)]
+            path, _closed = geom.ordered_path(chosen)
+            if face is None or not path or event.shift:
                 _pick_select(context, bm, _mouse(event), event.shift)
                 _commit(obj)
-                _status(context, "Path selected. Click the face to extrude along the path")
+                _status(context, "Path selected (Shift adds edges). Now click the profile face")
                 return {"RUNNING_MODAL"}
-            path_edges = [edge for edge in bm.edges if edge.select]
-            path = geom.ordered_path_coords(path_edges)
-            if len(path) < 2:
-                _status(context, "Select connected edges for the path first")
-                return {"RUNNING_MODAL"}
-            global _FOLLOW_PATH
-            _FOLLOW_PATH = path
-            geom._select_only_face(bm, face)
-            _commit(obj)
-            bm.faces.ensure_lookup_table()
-            _do(bpy.ops.oform.follow_me, face_index=face.index)
-            _status(context, "Select a path of edges, then click the profile face (J)")
+            bm.faces.index_update()
+            done = _do(bpy.ops.oform.follow_me, face_index=face.index)
+            _status(context, "Follow Me done" if done != {"CANCELLED"} else "The profile must lie across the path")
             return {"RUNNING_MODAL"}
         return {"RUNNING_MODAL"}
 
@@ -3109,6 +3158,12 @@ _CLASSES = (
     OFORM_OT_boolean_trim,
     OFORM_OT_boolean_outer_shell,
     OFORM_OT_solid_inspect,
+    OFORM_OT_intersect_faces,
+    OFORM_OT_weld_edges,
+    OFORM_OT_explode_curve,
+    OFORM_OT_make_faces,
+    OFORM_OT_erase_stray,
+    OFORM_OT_merge_faces,
     OFORM_OT_reverse_faces,
     OFORM_OT_delete_guides,
     OFORM_OT_hide_selected,

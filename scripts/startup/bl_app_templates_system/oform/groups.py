@@ -88,6 +88,10 @@ def set_context(context, obj):
         return
     scene[CONTEXT_PROP] = obj.name
     view_layer = context.view_layer
+    # Only one thing is edited at a time: close the last one before opening the next.
+    active = view_layer.objects.active
+    if active is not None and active != obj and active.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
     for other in list(view_layer.objects):
         if other is None:
             continue
@@ -95,6 +99,8 @@ def set_context(context, obj):
     view_layer.objects.active = obj
     if obj.mode != "EDIT":
         bpy.ops.object.mode_set(mode="EDIT")
+    # After the mode change, or the outlined groups would be edited along with it.
+    mark_selected(context)
     context.tool_settings.mesh_select_mode = (True, True, True)
 
 
@@ -192,17 +198,15 @@ def extract_selection_to_object(context, *, kind, name_prefix, definition="", li
     mesh_name = mesh.name
     temp.free()
 
-    # Delete original selection from parent (verts remove connected edges/faces).
-    verts_to_del = set()
-    for ele in geom:
-        if isinstance(ele, bmesh.types.BMVert):
-            verts_to_del.add(ele)
-        elif isinstance(ele, bmesh.types.BMEdge):
-            verts_to_del.update(ele.verts)
-        elif isinstance(ele, bmesh.types.BMFace):
-            verts_to_del.update(ele.verts)
-    if verts_to_del:
-        bmesh.ops.delete(bm, geom=list(verts_to_del), context="VERTS")
+    # Take both the working copy and the original out of the parent. Unselected neighbours stay.
+    bmesh.ops.delete(bm, geom=new_verts, context="VERTS")
+    if isinstance(geom[0], bmesh.types.BMFace):
+        bmesh.ops.delete(bm, geom=geom, context="FACES")
+    elif isinstance(geom[0], bmesh.types.BMEdge):
+        bmesh.ops.delete(bm, geom=geom, context="EDGES")
+    else:
+        bmesh.ops.delete(bm, geom=geom, context="VERTS")
+    bmesh.from_edit_mesh(parent.data).normal_update()
     bmesh.update_edit_mesh(parent.data)
 
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -219,11 +223,37 @@ def extract_selection_to_object(context, *, kind, name_prefix, definition="", li
 
 
 def set_entity(context, obj):
+    """Select one group or component, or nothing."""
     scene = context.scene
-    if obj is None:
-        scene["oform_entity"] = ""
+    scene["oform_second"] = ""
+    scene["oform_entity"] = obj.name if obj is not None else ""
+    mark_selected(context)
+
+
+def add_entity(context, obj):
+    """Shift+click: a second group, for the Solid Tools. The first stays the one that is kept."""
+    first = get_entity(context)
+    if first is None or first == obj:
+        set_entity(context, obj)
         return
-    scene["oform_entity"] = obj.name
+    context.scene["oform_second"] = obj.name
+    mark_selected(context)
+
+
+def get_second(context):
+    obj = context.scene.objects.get(context.scene.get("oform_second", "") or "")
+    if obj is None or not is_container(obj) or get_entity(context) is None:
+        return None
+    return obj
+
+
+def mark_selected(context):
+    """Outline the selected groups."""
+    chosen = (get_entity(context), get_second(context))
+    current = context_object(context, create=False)
+    for obj in context.view_layer.objects:
+        if obj is not None and obj != current and is_container(obj):
+            obj.select_set(obj in chosen)
 
 
 def get_entity(context):
@@ -315,6 +345,7 @@ def explode(context, obj):
         except ValueError:
             pass
     bm.normal_update()
+    bmesh.from_edit_mesh(parent.data).normal_update()
     bmesh.update_edit_mesh(parent.data)
     bm_src.free()
 

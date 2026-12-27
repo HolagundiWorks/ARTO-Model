@@ -280,6 +280,8 @@ class OFORM_MT_file_import(Menu):
     def draw(self, _context):
         layout = self.layout
         layout.operator("oform.import_obj", text="OBJ (.obj)…")
+        layout.operator("oform.import_skp", text="SketchUp (.skp), needs Rhino…")
+        layout.operator("oform.import_dwg", text="DWG (.dwg)…")
         layout.operator("oform.import_dxf", text="DXF (.dxf)…")
         layout.separator()
         layout.operator("oform.bim_import_ifc", text="IFC (.ifc, .ifczip)…")
@@ -344,6 +346,21 @@ class OFORM_MT_edit_group(Menu):
         layout.operator("oform.explode", text="Explode")
 
 
+class OFORM_MT_linework(Menu):
+    bl_idname = "OFORM_MT_linework"
+    bl_label = "Edges and Faces"
+
+    def draw(self, _context):
+        layout = self.layout
+        layout.operator("oform.intersect_faces", text="Intersect Faces")
+        layout.operator("oform.weld_edges", text="Weld Edges")
+        layout.operator("oform.explode_curve", text="Explode Curve")
+        layout.operator("oform.make_faces", text="Make Faces")
+        layout.separator()
+        layout.operator("oform.erase_stray", text="Erase Stray Lines")
+        layout.operator("oform.merge_faces", text="Merge Faces")
+
+
 class OFORM_MT_edit(Menu):
     bl_idname = "OFORM_MT_edit"
     bl_label = "Edit"
@@ -365,6 +382,7 @@ class OFORM_MT_edit(Menu):
         layout.menu("OFORM_MT_edit_hide", text="Hide")
         layout.menu("OFORM_MT_edit_group", text="Group")
         layout.operator("oform.reverse_faces", text="Reverse Faces")
+        layout.menu("OFORM_MT_linework", text="Edges and Faces")
 
 
 class OFORM_MT_solids(Menu):
@@ -406,6 +424,7 @@ class OFORM_MT_entity(Menu):
         layout.operator("oform.enter_group", text="Edit Group")
         layout.operator("oform.explode", text="Explode")
         layout.separator()
+        layout.menu("OFORM_MT_linework", text="Edges and Faces")
         layout.operator("oform.reverse_faces", text="Reverse Faces")
         layout.operator("oform.tool_zoom_extents", text="Zoom Extents")
 
@@ -627,6 +646,7 @@ _MENUS = (
     OFORM_MT_file,
     OFORM_MT_edit_hide,
     OFORM_MT_edit_group,
+    OFORM_MT_linework,
     OFORM_MT_edit,
     OFORM_MT_view_standard,
     OFORM_MT_view_style,

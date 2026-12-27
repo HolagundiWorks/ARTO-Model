@@ -270,6 +270,33 @@ def find_host_face(bm, points, tol=TOL):
     return best
 
 
+def is_seam(edge):
+    """A hidden edge between two faces in one plane: a split the user does not see.
+
+    A Blender face cannot hold a hole, so a wall with a window in it is several faces joined by seams.
+    """
+    if not edge.hide or len(edge.link_faces) != 2:
+        return False
+    first, second = edge.link_faces
+    return first.normal.dot(second.normal) > 0.999
+
+
+def surface(face):
+    """The faces the user sees as one with ``face``, itself first."""
+    found, stack = [face], [face]
+    seen = {face}
+    while stack:
+        for edge in stack.pop().edges:
+            if not is_seam(edge):
+                continue
+            for other in edge.link_faces:
+                if other not in seen:
+                    seen.add(other)
+                    found.append(other)
+                    stack.append(other)
+    return found
+
+
 def _select_only_face(bm, face):
     for vert in bm.verts:
         vert.select = False
@@ -277,18 +304,20 @@ def _select_only_face(bm, face):
         edge.select = False
     for other in bm.faces:
         other.select = False
-    if face is not None and face.is_valid:
-        face.select = True
-        for vert in face.verts:
+    wanted = surface(face) if face is not None and face.is_valid else []
+    for part in wanted:
+        part.select = True
+        for vert in part.verts:
             vert.select = True
-        for edge in face.edges:
+        for edge in part.edges:
             edge.select = True
     bm.select_flush(True)
     # select_flush turns on every face whose vertices are all selected.
     # Push/Pull must see only the face the tool asked for.
-    if face is not None and face.is_valid:
+    if wanted:
+        keep = set(wanted)
         for other in bm.faces:
-            if other is not face:
+            if other not in keep:
                 other.select = False
 
 
@@ -1326,6 +1355,33 @@ def _push_into_shell(bm, face, delta):
         return None
 
 
+def _push_surface(bm, parts, delta):
+    """Push/pull a surface made of several faces, openings and all."""
+    inside = set(parts)
+    normal = delta.normalized()
+    border = [edge for part in parts for edge in part.edges
+              if sum(other in inside for other in edge.link_faces) == 1]
+    # Where every neighbour runs along the push (the sides of a wall, the reveals of its windows),
+    # they simply get longer or shorter.
+    sides = [other for edge in border for other in edge.link_faces if other not in inside]
+    if len(sides) == len(border) and all(abs(side.normal.dot(normal)) < 1e-3 for side in sides):
+        for vert in {vert for part in parts for vert in part.verts}:
+            vert.co += delta
+    else:
+        seams = {edge for part in parts for edge in part.edges if is_seam(edge)}
+        made = bmesh.ops.extrude_face_region(bm, geom=parts, use_keep_orig=False)["geom"]
+        moved = [item for item in made if isinstance(item, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, verts=moved, vec=delta)
+        parts = [item for item in made if isinstance(item, bmesh.types.BMFace)]
+        leftover = [edge for edge in seams if edge.is_valid and not edge.link_faces]
+        if leftover:
+            bmesh.ops.delete(bm, geom=leftover, context="EDGES")
+    bm.normal_update()
+    _ensure(bm)
+    _select_only_face(bm, parts[0])
+    return parts[0]
+
+
 def push_pull(bm, face, distance, copy=False):
     """Extrude a face into a solid, or push into a shell to chop a pocket/opening."""
     if face is None or not face.is_valid or abs(distance) < 1e-9:
@@ -1339,6 +1395,9 @@ def push_pull(bm, face, distance, copy=False):
     normal.normalize()
     delta = normal * distance
     working = face
+    parts = surface(face)
+    if len(parts) > 1 and not copy:
+        return _push_surface(bm, parts, delta)
     if copy:
         # SketchUp Ctrl+Push/Pull leaves the original face and extrudes a copy.
         dup = bmesh.ops.duplicate(bm, geom=[face])
@@ -1429,74 +1488,137 @@ def reverse_faces(bm, faces=None):
     return len(targets)
 
 
-def ordered_path_coords(edges):
-    """Walk selected edges into an ordered polyline of coordinates."""
+def ordered_path(edges):
+    """The edges as one unbranched run: (coordinates, closed). Empty when they are not one run."""
     valid = [edge for edge in edges if edge is not None and edge.is_valid]
-    if not valid:
-        return []
     adj = {}
     for edge in valid:
         a, b = edge.verts
-        adj.setdefault(a, []).append((b, edge))
-        adj.setdefault(b, []).append((a, edge))
-    ends = [vert for vert, nbrs in adj.items() if len(nbrs) == 1]
-    start = ends[0] if ends else valid[0].verts[0]
-    path = [start]
-    used = set()
-    while True:
+        adj.setdefault(a, []).append(b)
+        adj.setdefault(b, []).append(a)
+    if not adj or any(len(others) > 2 for others in adj.values()):
+        return [], False
+    ends = [vert for vert, others in adj.items() if len(others) == 1]
+    closed = not ends
+    path = [ends[0] if ends else valid[0].verts[0]]
+    previous = None
+    while len(path) <= len(valid):
         current = path[-1]
-        nxt = None
-        for other, edge in adj.get(current, []):
-            if edge.index in used:
-                continue
-            used.add(edge.index)
-            nxt = other
+        following = next((vert for vert in adj[current] if vert != previous), None)
+        if following is None or following == path[0]:
             break
-        if nxt is None:
-            break
-        path.append(nxt)
-        if len(used) >= len(valid):
-            break
-    return [vert.co.copy() for vert in path]
+        previous = current
+        path.append(following)
+    if len(path) != len(adj):
+        return [], False
+    return [vert.co.copy() for vert in path], closed
 
 
-def follow_me(bm, face, path_coords):
-    """Extrude a face along an ordered path (SketchUp Follow Me, straight/bent paths)."""
-    if face is None or not face.is_valid or len(path_coords) < 2:
-        return None
-    coords = [Vector(p) for p in path_coords]
-    current = face
-    # Place the profile at the path start.
-    center = current.calc_center_median()
-    bmesh.ops.translate(bm, verts=list(current.verts), vec=coords[0] - center)
-    _ensure(bm)
-    for i in range(len(coords) - 1):
-        delta = coords[i + 1] - coords[i]
-        length = delta.length
-        if length < 1e-9:
+def _start_closed(path, center, normal):
+    """Begin a loop beside the profile, heading the way the profile faces."""
+    best = None
+    for index, a in enumerate(path):
+        along = path[(index + 1) % len(path)] - a
+        if along.length < 1e-9:
             continue
-        direction = delta.normalized()
-        # Align a face edge direction toward the path when the path bends.
-        if i > 0:
-            prev = (coords[i] - coords[i - 1]).normalized()
-            axis = prev.cross(direction)
-            if axis.length > 1e-8:
-                axis.normalize()
-                angle = prev.angle(direction)
-                rot = Matrix.Rotation(angle, 4, axis)
-                pivot = coords[i]
-                for vert in current.verts:
-                    vert.co = pivot + rot @ (vert.co - pivot)
-                _ensure(bm)
-        ret = bmesh.ops.extrude_discrete_faces(bm, faces=[current])
-        faces = ret.get("faces") or []
-        if not faces:
-            break
-        current = faces[0]
-        bmesh.ops.translate(bm, verts=list(current.verts), vec=direction * length)
-        _ensure(bm)
-    _select_only_face(bm, current)
-    return current
+        t = max(0.0, min(1.0, (center - a).dot(along) / along.length_squared))
+        point = a + along * t
+        distance = (center - point).length
+        if best is None or distance < best[0] - 1e-6:
+            best = (distance, index, t, point)
+    _distance, index, t, point = best
+    length = (path[(index + 1) % len(path)] - path[index]).length
+    if t * length < 1e-4:
+        path = path[index:] + path[:index]
+    elif (1.0 - t) * length < 1e-4:
+        path = path[index + 1:] + path[:index + 1]
+    else:
+        path = [point] + path[index + 1:] + path[:index + 1]
+    ahead = (path[1] - path[0]).normalized()
+    behind = (path[0] - path[-1]).normalized()
+    if abs(normal.dot(behind)) > abs(normal.dot(ahead)) + 1e-6:
+        path = [path[0]] + path[:0:-1]
+    return path
+
+
+def follow_me(bm, face, path, closed=False):
+    """Sweep a face along a path, mitring the corners, as SketchUp's Follow Me does.
+
+    The profile stays where it is drawn and keeps its distance from the path. Returns the new faces.
+    """
+    if face is None or not face.is_valid or len(path) < 2:
+        return []
+    face.normal_update()
+    path = [Vector(point) for point in path]
+    center = face.calc_center_median()
+    if closed and len(path) > 2:
+        path = _start_closed(path, center, face.normal.copy())
+    else:
+        closed = False
+        if (path[-1] - center).length < (path[0] - center).length:
+            path.reverse()
+    count = len(path)
+    ahead = [(path[(i + 1) % count] - path[i]).normalized() for i in range(count if closed else count - 1)]
+
+    def onto(points, direction, at, normal):
+        """Slide points along a segment onto the mitre plane at its end."""
+        across = direction.dot(normal)
+        if abs(across) < 1e-6:
+            return None
+        return [point + direction * ((at - point).dot(normal) / across) for point in points]
+
+    def mitre(i):
+        total = ahead[i - 1] + ahead[i]
+        return total.normalized() if total.length > 1e-6 else ahead[i]
+
+    ring = [vert.co.copy() for vert in face.verts]
+    if closed:
+        ring = onto(ring, ahead[0], path[0], mitre(0))
+        if ring is None:
+            return []
+    rings = [ring]
+    for i in range(1, count):
+        normal = mitre(i) if closed or i < count - 1 else ahead[i - 1]
+        ring = onto(rings[-1], ahead[i - 1], path[i], normal)
+        if ring is None:
+            return []
+        rings.append(ring)
+
+    made_verts = []
+    vert_rings = []
+    for index, points in enumerate(rings):
+        if index == 0 and not closed:
+            vert_rings.append(list(face.verts))
+            continue
+        verts = [bm.verts.new(point) for point in points]
+        made_verts += verts
+        vert_rings.append(verts)
+    pairs = list(zip(vert_rings, vert_rings[1:]))
+    if closed:
+        pairs.append((vert_rings[-1], vert_rings[0]))
+    faces = []
+    sides = len(vert_rings[0])
+    for low, high in pairs:
+        for k in range(sides):
+            corners = [low[k], low[(k + 1) % sides], high[(k + 1) % sides], high[k]]
+            if len(set(corners)) == 4 and bm.faces.get(corners) is None:
+                faces.append(bm.faces.new(corners))
+    if closed:
+        bmesh.ops.delete(bm, geom=[face], context="FACES")
+    else:
+        faces.append(face)
+        if bm.faces.get(vert_rings[-1]) is None:
+            faces.append(bm.faces.new(vert_rings[-1]))
+    if closed and ahead[-1].dot(ahead[0]) > 0.99999:
+        # The loop was opened part way along a side: take that join out again.
+        join = [bm.edges.get((vert_rings[0][k], vert_rings[0][(k + 1) % sides])) for k in range(sides)]
+        region = bmesh.ops.dissolve_edges(bm, edges=[e for e in join if e], use_verts=True)["region"]
+        faces += region
+    faces = [made for made in faces if made.is_valid]
+    bm.normal_update()
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    _ensure(bm)
+    return faces
 
 
 def soften_edges(bm, edges, smooth=True):
@@ -1701,14 +1823,21 @@ def scale_verts(verts, center, factor, axis=None):
         vert.co = origin + delta
 
 
-def paint_face(obj, bm, face, color):
+def paint_face(obj, bm, face, color, name="", alpha=1.0):
     if face is None or not face.is_valid:
         return
     mesh = obj.data
-    rgb = (float(color[0]), float(color[1]), float(color[2]), 1.0)
-    name = "OForm {:02X}{:02X}{:02X}".format(
+    rgb = (float(color[0]), float(color[1]), float(color[2]), float(alpha))
+    name = name or "OForm {:02X}{:02X}{:02X}".format(
         int(rgb[0] * 255), int(rgb[1] * 255), int(rgb[2] * 255)
     )
+    # Unpainted faces use the first slot, so it holds the unpainted grey.
+    if not mesh.materials:
+        import bpy
+
+        plain = bpy.data.materials.get("Unpainted") or bpy.data.materials.new("Unpainted")
+        plain.diffuse_color = (0.8, 0.8, 0.8, 1.0)
+        mesh.materials.append(plain)
     mat = None
     for slot in mesh.materials:
         if slot is not None and slot.name == name:
@@ -1727,7 +1856,8 @@ def paint_face(obj, bm, face, color):
     if index < 0:
         mesh.materials.append(mat)
         index = mesh.materials.find(mat.name)
-    face.material_index = index
+    for part in surface(face):
+        part.material_index = index
     _select_only_face(bm, face)
 
 

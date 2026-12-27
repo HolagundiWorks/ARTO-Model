@@ -251,12 +251,13 @@ def infer(
         first, second = points[edges[:, 0]], points[edges[:, 1]]
         middle = (first + second) / 2.0
         dist = mesh_cache.distances(mesh_cache.project(context, mat, middle), pointer)
+        dist[~mesh.shown()] = np.inf
         i = mesh_cache.nearest(dist, VERTEX_PX)
         if i is not None:
             tangent = Vector(second[i]) - Vector(first[i])
             candidates.append((dist[i], 1, Snap(Vector(middle[i]), "midpoint", active_plane.normal, tangent)))
         start, span, t, usable = mesh_cache.along(screen, edges, pointer)
-        usable &= (t >= 0.0) & (t <= 1.0)
+        usable &= (t >= 0.0) & (t <= 1.0) & mesh.shown()
         dist = np.full(len(edges), np.inf)
         dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[usable, None], pointer)
         i = mesh_cache.nearest(dist, EDGE_PX)

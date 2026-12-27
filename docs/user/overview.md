@@ -22,6 +22,17 @@ ARTO Model opens a model ready to draw in.
 
 Middle mouse orbits, Shift+middle mouse pans and the wheel zooms.
 
+A face with an opening in it, such as a wall with a window, selects, paints, measures and pushes as one surface.
+
+- **Materials** (top right): sixteen building materials. Pick one, then click faces.
+- **Solid Tools:** click one group, Shift+click another, then Union, Subtract, Intersect, Trim or Outer Shell. The
+  first is the one kept.
+- **Edges and Faces** (left strip, Edit menu and right-click): Intersect Faces, Weld Edges, Explode Curve, Make Faces,
+  Erase Stray Lines, which deletes every line that bounds no face, and Merge Faces, which turns flat triangulated
+  areas back into single faces.
+- **Follow Me** (J): click the path (edges, Shift to add, or a face for its outline), then the profile face. The
+  profile stays where you drew it and the corners are mitred.
+
 ## Tools and shortcuts
 
 Defaults follow [SketchUp’s keyboard shortcuts](https://help.sketchup.com/en/default-keyboard-shortcuts) where ARTO Model implements the tool.
@@ -110,6 +121,8 @@ Starting a draw on a face locks that face as the **working plane**; further poin
 | --- | --- |
 | `.blend` | Save and open |
 | OBJ, DXF, IFC4 (`.ifc`, `.ifczip`) | Import and export from the File menu |
+| SketchUp `.skp` | Import only, if Rhino 7 or later is installed: Rhino opens in the background to read it. Faces and lines come in as one group, without materials, groups or components. Without Rhino, export OBJ, IFC or DXF from SketchUp |
+| DWG | Import only: lines and faces, blocks expanded, as one group. Text, dimensions, hatches and 3D solids are left out. Needs the .NET 10 runtime |
 
 ## More documentation
 

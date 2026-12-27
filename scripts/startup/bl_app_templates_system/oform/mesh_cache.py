@@ -30,6 +30,13 @@ class Mesh:
         self.edges = edges  # (edges, 2) point indices
         self._bm = bm
         self._tree = None
+        self._shown = None
+
+    def shown(self):
+        """Which edges are drawn. A hidden one is neither picked nor snapped to."""
+        if self._shown is None:
+            self._shown = np.fromiter((not edge.hide for edge in self._bm.edges), bool, len(self.edges))
+        return self._shown
 
     def tree(self):
         if self._tree is None:

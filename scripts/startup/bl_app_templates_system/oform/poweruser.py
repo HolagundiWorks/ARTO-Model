@@ -231,6 +231,7 @@ def hide_selected_objects(context):
                 e.hide = True
             for v in verts:
                 v.hide = True
+            bmesh.from_edit_mesh(obj.data).normal_update()
             bmesh.update_edit_mesh(obj.data)
             if faces or edges or verts:
                 _HIDE_STACK.append(("geom", obj.name))
@@ -269,6 +270,7 @@ def unhide_last(context):
             e.hide = False
         for v in bm.verts:
             v.hide = False
+        bmesh.from_edit_mesh(obj.data).normal_update()
         bmesh.update_edit_mesh(obj.data)
         return True, "Unhid geometry"
     return False, "Unknown hide entry"

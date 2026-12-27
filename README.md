@@ -15,11 +15,11 @@ It is a **clone of [Blender](https://www.blender.org) 5.2.3 LTS**: the full sour
 | Developer | Human Centric Works · Hospet |
 | Repository | [github.com/HolagundiWorks/ARTO-Model](https://github.com/HolagundiWorks/ARTO-Model) |
 | Branch | `main` |
-| Files | `.blend`; imports and exports OBJ, DXF and IFC4 |
+| Files | `.blend`; imports and exports OBJ, DXF and IFC4; imports DWG |
 | License | GNU GPL v2 or later ([LICENSE](LICENSE), [COPYING](COPYING)) |
 
 ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It does not use SketchUp files, icons, or artwork,
-and does **not** read or write SketchUp's `.skp` format. Its IFC4 import and export is its own, and is **not** IFC-certified.
+and has no `.skp` code of its own: it imports `.skp` only by asking an installed copy of Rhino to read it, and never writes it. Its IFC4 import and export is its own, and is **not** IFC-certified.
 
 ## Documentation
 

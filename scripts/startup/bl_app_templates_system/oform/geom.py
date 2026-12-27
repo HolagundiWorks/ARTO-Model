@@ -889,13 +889,14 @@ def add_segment(bm, a, b, tol=TOL):
         _t, _s, point = hit
         co = origin + u * point[0] + v * point[1]
         hits.append((edge, co))
-    # Unique edges.
+    # One crossing per point: at a corner two edges report the same one.
     unique = []
-    for edge, co in hits:
-        if any(edge == other for other, _co in unique):
+    for edge, co in sorted(hits, key=lambda hit: (hit[1] - pa).dot(pb - pa)):
+        if any((co - other).length <= max(tol, 1e-5) for _edge, other in unique):
             continue
         unique.append((edge, co))
     if len(unique) >= 2:
+        unique = [unique[0], unique[-1]]
         v1 = _split_edge_at(bm, unique[0][0], unique[0][1], tol)
         v2 = _split_edge_at(bm, unique[1][0], unique[1][1], tol)
         if v1 != v2 and host.is_valid:

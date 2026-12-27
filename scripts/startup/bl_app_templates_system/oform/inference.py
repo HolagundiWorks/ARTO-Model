@@ -342,7 +342,10 @@ def infer(
             ground.z = 0.0
         candidates.append((999.0, 6, Snap(ground, "plane", Vector((0.0, 0.0, 1.0)))))
 
-    candidates.sort(key=lambda item: (item[0], item[1]))
+    # Geometry first. The face and plane points sit right under the cursor, so by distance alone
+    # they would beat every endpoint, midpoint and edge. Points, then edges, alignment, face, plane.
+    tier = (0, 0, 1, 2, 3, 4, 5)
+    candidates.sort(key=lambda item: (tier[item[1]], item[0]))
     best = candidates[0][2] if candidates else Snap(Vector((0, 0, 0)), "plane", Vector((0, 0, 1)))
 
     # Axis / parallel lock after pick (local-space ray)
@@ -375,8 +378,8 @@ def infer(
                 break
         best.guides = guides
 
-    # Draw-on-face: keep every snap stuck to the locked working plane.
-    if plane is not None:
+    # Draw-on-face: free points stay on the locked plane. A real corner, midpoint or edge stays where it is.
+    if plane is not None and best.kind not in {"vertex", "midpoint", "edge"}:
         n = plane.normal
         best.co = best.co - n * (best.co - plane.origin).dot(n)
         best.plane = plane

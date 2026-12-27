@@ -2120,7 +2120,6 @@ def _startup_scene():
     scene["oform_ask_phase"] = "idle"
     scene["oform_ask_history"] = "[]"
     if not bpy.app.background:
-        bpy.app.timers.register(_arm_select, first_interval=0.25)
         bpy.app.timers.register(_ensure_ask_overlay, first_interval=0.3)
 
 
@@ -2306,20 +2305,21 @@ def _use_scene_context(screen):
                 pass
 
 
-def _arm_select():
+def _keep_tool_running():
+    """Snapping and clicks only work while a tool runs, so start Select whenever none does."""
     try:
-        window = bpy.context.window
-        if window is None:
-            return None
-        area = next((item for item in window.screen.areas if item.type == "VIEW_3D"), None)
-        if area is None:
-            return None
-        region = next((item for item in area.regions if item.type == "WINDOW"), None)
-        with bpy.context.temp_override(window=window, area=area, region=region):
-            bpy.ops.oform.tool_select("INVOKE_DEFAULT")
+        for window in bpy.context.window_manager.windows:
+            if len(window.modal_operators) or window.screen.is_temporary:
+                continue
+            area = next((item for item in window.screen.areas if item.type == "VIEW_3D"), None)
+            if area is None:
+                continue
+            region = next((item for item in area.regions if item.type == "WINDOW"), None)
+            with bpy.context.temp_override(window=window, area=area, region=region):
+                bpy.ops.oform.tool_select("INVOKE_DEFAULT")
     except Exception:
-        return None
-    return None
+        traceback.print_exc()
+    return 0.3
 
 
 @persistent
@@ -2388,6 +2388,8 @@ def register():
         _swap(WM_MT_splash_about, "draw", _draw_about)
         _swap(VIEW3D_HT_header, "draw", _draw_view3d_header)
         _swap(STATUSBAR_HT_header, "draw", _draw_status)
+    if not bpy.app.background and not bpy.app.timers.is_registered(_keep_tool_running):
+        bpy.app.timers.register(_keep_tool_running, first_interval=0.3, persistent=True)
     if _load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_load_post)
     if _load_factory not in bpy.app.handlers.load_factory_startup_post:
@@ -2402,6 +2404,8 @@ def unregister():
     if not _UI:
         return
     handlers = bpy.app.handlers
+    if bpy.app.timers.is_registered(_keep_tool_running):
+        bpy.app.timers.unregister(_keep_tool_running)
     if _load_post in handlers.load_post:
         handlers.load_post.remove(_load_post)
     if _load_factory in handlers.load_factory_startup_post:

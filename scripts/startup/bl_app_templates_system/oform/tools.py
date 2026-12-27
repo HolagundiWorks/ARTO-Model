@@ -353,7 +353,7 @@ def _redraw(context):
     if screen is None:
         return
     for area in screen.areas:
-        if area.type in {"VIEW_3D", "STATUSBAR"}:
+        if area.type in {"VIEW_3D", "STATUSBAR", "PROPERTIES"}:
             area.tag_redraw()
 
 
@@ -438,11 +438,15 @@ _CTRL_COMMANDS = {
 }
 
 
+_PRESSED = {"PRESS", "DOUBLE_CLICK"}
+
+
 class _Tool:
     """Shared modal bookkeeping. Operators also subclass bpy.types.Operator."""
 
     def _arm(self, context, status):
         _tool(context, self.bl_idname)
+        _redraw(context)
         self._axis = None
         self._parallel = None
         self._buf = ""
@@ -1723,7 +1727,7 @@ class OFORM_OT_tool_line(Operator, _Tool):
         )
         if snap.tangent is not None:
             self._parallel = snap.tangent
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             self._adopt_plane(snap, bm)
             self._points.append(snap.co.copy())
             hint = snap.label + " · " if snap.label else ""
@@ -1774,7 +1778,7 @@ class OFORM_OT_tool_rectangle(Operator, _Tool):
         )
         if snap.tangent is not None:
             self._parallel = snap.tangent
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._adopt_plane(snap, bm)
                 self._anchor = snap.co.copy()
@@ -1858,7 +1862,7 @@ class OFORM_OT_tool_circle(Operator, _Tool):
             _status(context, "Circle segments: {}. Click the radius, or type it.".format(self._segments))
             _measure(context, "")
             return {"RUNNING_MODAL"}
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._adopt_plane(snap, bm)
                 self._anchor = snap.co.copy()
@@ -1930,7 +1934,7 @@ class OFORM_OT_tool_arc(Operator, _Tool):
         snap = _snap(
             context, bm, event, self._axis, self._parallel, anchor, plane=self._plane
         )
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             self._adopt_plane(snap, bm)
             self._points.append(snap.co.copy())
             if len(self._points) == 1:
@@ -1979,7 +1983,7 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
         obj, bm = _edit(context)
         if self._origin is None:
             _snap(context, bm, event, None, None, None, tool=self)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._origin is None:
                 face = _face_under_mouse(context, bm, event)
                 if face is None:
@@ -2102,7 +2106,7 @@ class OFORM_OT_tool_offset(Operator, _Tool):
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
         obj, bm = _edit(context)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._face_index < 0:
                 face = _face_under_mouse(context, bm, event)
                 if face is None:
@@ -2149,7 +2153,7 @@ class OFORM_OT_tool_eraser(Operator, _Tool):
         handled = self._event(context, event)
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
-        if event.type == "LEFTMOUSE" and event.value in {"PRESS", "CLICK"}:
+        if event.type == "LEFTMOUSE" and event.value in {"PRESS", "CLICK", "DOUBLE_CLICK"}:
             _obj, bm = _edit(context)
             edge = _edge_under_mouse(context, bm, event)
             if edge is not None:
@@ -2194,7 +2198,7 @@ class OFORM_OT_tool_paint(Operator, _Tool):
         handled = self._event(context, event)
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             obj, bm = _edit(context)
             face = _face_under_mouse(context, bm, event)
             if face is None:
@@ -2267,7 +2271,7 @@ class OFORM_OT_tool_select(Operator, _Tool):
             if current in {
                 "",
                 "Select a tool",
-                "Click line · double face · triple connected · Alt+1/2/3",
+                "Click point/line · double face · triple connected · Alt+1/2/3",
                 "Line selected",
                 "Face selected",
                 "Connected faces selected",
@@ -2312,7 +2316,7 @@ class OFORM_OT_tool_select(Operator, _Tool):
         if event.type == "MOUSEMOVE" and self._box is None:
             self._hover_snap(context, event)
             return {"RUNNING_MODAL"}
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             self._box = (_mouse(event), _mouse(event), event.shift or event.ctrl)
             return {"RUNNING_MODAL"}
         if event.type == "MOUSEMOVE" and self._box is not None:
@@ -2363,7 +2367,7 @@ class OFORM_OT_tool_move(Operator, _Tool):
         entity = groups.get_entity(context)
         if (
             event.type == "LEFTMOUSE"
-            and event.value == "PRESS"
+            and event.value in _PRESSED
             and entity is None
             and not geom.selected_verts(bm)
         ):
@@ -2378,7 +2382,7 @@ class OFORM_OT_tool_move(Operator, _Tool):
         if snap.tangent is not None:
             self._parallel = snap.tangent
         do_copy = getattr(self, "_copy", False) or event.ctrl
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._anchor = snap.co.copy()
                 _status(
@@ -2441,12 +2445,12 @@ class OFORM_OT_tool_rotate(Operator, _Tool):
             _status(context, "Copy ON" if self._copy else "Copy OFF")
             return {"RUNNING_MODAL"}
         obj, bm = _edit(context)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS" and self._anchor is None and not geom.selected_verts(bm):
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED and self._anchor is None and not geom.selected_verts(bm):
             _pick_select(context, bm, _mouse(event), False)
             _commit(obj)
         snap = _snap(context, bm, event, None, None, None, tool=self)
         do_copy = getattr(self, "_copy", False) or event.ctrl
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._anchor = snap.co.copy()
                 self._axis_vec = snap.normal if snap.normal.length > 0 else Vector((0.0, 0.0, 1.0))
@@ -2515,11 +2519,11 @@ class OFORM_OT_tool_scale(Operator, _Tool):
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
         obj, bm = _edit(context)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS" and not geom.selected_verts(bm):
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED and not geom.selected_verts(bm):
             _pick_select(context, bm, _mouse(event), False)
             _commit(obj)
         snap = _snap(context, bm, event, None, None, None)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 center = geom.selection_center(bm) if geom.selected_verts(bm) else snap.co
                 self._anchor = center.copy()
@@ -2568,7 +2572,7 @@ class OFORM_OT_tool_tape(Operator, _Tool):
         snap = _snap(context, bm, event, self._axis, self._parallel, self._anchor)
         if snap.tangent is not None:
             self._parallel = snap.tangent
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._anchor = snap.co.copy()
                 _status(context, "Click the end point. Ctrl creates a construction guide")
@@ -2632,7 +2636,7 @@ class OFORM_OT_tool_polygon(Operator, _Tool):
             _measure(context, "")
             _status(context, "{:d}-gon. Click center, then radius".format(self._sides))
             return {"RUNNING_MODAL"}
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             if self._anchor is None:
                 self._adopt_plane(snap, bm)
                 self._anchor = snap.co.copy()
@@ -2698,7 +2702,7 @@ class OFORM_OT_tool_freehand(Operator, _Tool):
             return handled
         _obj, bm = _edit(context)
         snap = _snap(context, bm, event, self._axis, self._parallel, None)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             self._drawing = True
             self._stroke = [snap.co.copy()]
             return {"RUNNING_MODAL"}
@@ -2731,7 +2735,7 @@ class OFORM_OT_tool_follow_me(Operator, _Tool):
         handled = self._event(context, event)
         if handled in ({"FINISHED"}, {"PASS_THROUGH"}):
             return handled
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             obj, bm = _edit(context)
             face = _face_under_mouse(context, bm, event)
             if face is None:
@@ -2769,7 +2773,7 @@ class OFORM_OT_tool_protractor(Operator, _Tool):
             return handled
         _obj, bm = _edit(context)
         snap = _snap(context, bm, event, self._axis, self._parallel, self._points[-1] if self._points else None)
-        if event.type == "LEFTMOUSE" and event.value == "PRESS":
+        if event.type == "LEFTMOUSE" and event.value in _PRESSED:
             self._points.append(snap.co.copy())
             if len(self._points) == 1:
                 _status(context, "Click the first ray")

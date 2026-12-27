@@ -41,7 +41,7 @@ ARTO Model is **not** affiliated with the Blender Foundation or with Trimble. It
 - SketchUp-aligned tools: Select, Eraser, Paint, Line, Freehand, Arc, Rectangle, Circle, Polygon, Push/Pull, Follow Me, Offset, Move, Rotate, Scale, Tape Measure, Protractor, Back Edges, Orbit, Pan, Zoom, Zoom Extents
 - Groups and Components (G / Ctrl+G, double-click to edit, Esc to close, Explode)
 - Only what SketchUp has: the Large Tool Set down the left, menus File, Edit, View, Camera, Draw, Tools, Window, Help,
-  a right-click entity menu, Entity Info and Tips at the top right of the canvas, and Measurements at the bottom right.
+  a right-click entity menu, Entity Info and Tips at the top right of the canvas, and Measurements at the bottom right. The panes float as in ARTO Draft.
   The BIM menu and pane, take-off sync and Ask AI are still in the code but have no place in the interface
 - SketchUp-like canvas: solid paper, RGB axes, no ground grid
 - SketchUp keys (Space, L, A, R, C, P, F, M, Q, S, T, E, B, G, O, H, Z, Shift+Z, Ctrl+A, Ctrl+T, Ctrl+C, Ctrl+X, Ctrl+V,

@@ -13,6 +13,7 @@ import traceback
 
 import bpy
 
+import mesh_cache
 import panes
 from bpy.app.handlers import persistent
 from bpy.props import EnumProperty, FloatVectorProperty, StringProperty
@@ -1418,7 +1419,7 @@ class OFORM_PT_instructor(Panel):
             "Alt+1/2/3 · Shift extends · drag for window select",
         ),
         "oform.tool_line": (
-            "Click endpoints. Type length + Enter (VCB).",
+            "Click endpoints. Type length + Enter.",
             "Arrows lock axes · Shift locks inference · Esc cancels",
         ),
         "oform.tool_move": (
@@ -1477,7 +1478,7 @@ class OFORM_PT_instructor(Panel):
         layout.separator()
         layout.label(text="Power tips")
         for line in (
-            "VCB always accepts typed values — no click needed",
+            "Measurements takes a typed value at any time",
             "Groups isolate geometry; components stay linked",
             "Hide Rest (Ctrl+Shift+H) while editing a group",
         ):
@@ -2338,6 +2339,7 @@ def register():
         if not getattr(cls, "is_registered", False):
             bpy.utils.register_class(cls)
     panes.register()
+    mesh_cache.register()
     from bl_operators.wm import WM_MT_splash, WM_MT_splash_about
     from bl_ui.space_properties import PROPERTIES_HT_header
     from bl_ui.space_statusbar import STATUSBAR_HT_header
@@ -2390,6 +2392,7 @@ def unregister():
     _remove_ask_overlay()
     _remove_keymap()
     panes.unregister()
+    mesh_cache.unregister()
     while _DRAW:
         cls, name, original = _DRAW.pop()
         setattr(cls, name, original)

@@ -12,6 +12,7 @@ import time
 import bmesh
 import bpy
 
+import mesh_cache
 import panes
 from bpy.props import (
     BoolProperty,
@@ -345,7 +346,8 @@ def _measure(context, text, typed=False):
 
 
 def _tool(context, idname):
-    _prop(context.scene, "oform_tool", idname)
+    # A running operator names itself OFORM_OT_x; menus, buttons and tips know it as oform.x.
+    _prop(context.scene, "oform_tool", idname.replace("OFORM_OT_", "oform."))
 
 
 def _redraw(context):
@@ -373,6 +375,7 @@ def _edit(context):
 
 def _commit(obj):
     bmesh.update_edit_mesh(obj.data)
+    mesh_cache.touch()
 
 
 def _do(op, **kwargs):
@@ -441,6 +444,9 @@ _CTRL_COMMANDS = {
 _PRESSED = {"PRESS", "DOUBLE_CLICK"}
 
 
+_CURRENT = [0]
+
+
 class _Tool:
     """Shared modal bookkeeping. Operators also subclass bpy.types.Operator."""
 
@@ -461,6 +467,9 @@ class _Tool:
         # mode_set has to finish before the modal handler exists. Calling it
         # from a modal event runs inside the handler and skips the undo step.
         _edit(context)
+        # Only the newest tool runs; the one it replaces ends at its next event.
+        _CURRENT[0] += 1
+        self._serial = _CURRENT[0]
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
@@ -499,9 +508,6 @@ class _Tool:
             if region is not None:
                 x, y = event.mouse_region_x, event.mouse_region_y
                 if x < 0 or y < 0 or x >= region.width or y >= region.height:
-                    return {"PASS_THROUGH"}
-                # The side pane icons float on the canvas; a tool must not take them.
-                if panes.pointer(context, event):
                     return {"PASS_THROUGH"}
                 set_dyn_cursor(x, y)
         # Orbit, pan, and zoom stay on the middle mouse and the wheel.
@@ -2254,6 +2260,9 @@ class OFORM_OT_tool_select(Operator, _Tool):
     def _hover_snap(self, context, event):
         obj, bm = _edit(context)
         snap = selection.hover_snap(context, bm, _mouse(event))
+        # Select marks real geometry only; an empty spot on the ground is not a snap.
+        if snap is not None and snap.kind == "plane":
+            snap = None
         set_inference_feedback(snap)
         self._last_snap = snap
         if snap is not None and snap.label:
@@ -3177,6 +3186,26 @@ _TOOL_DESCRIPTIONS = {
     "oform.make_component": "Make a component from the selection (G)",
     "oform.make_group": "Make a group from the selection (Ctrl+G)",
 }
+
+
+def _guard(cls):
+    """Give the side panes a tool's events first, and end a tool that has been replaced."""
+    inner = cls.__dict__["modal"]
+
+    def modal(self, context, event):
+        if getattr(self, "_serial", _CURRENT[0]) != _CURRENT[0]:
+            return {"FINISHED", "PASS_THROUGH"}
+        if panes.event(context, event):
+            set_inference_feedback(None)
+            return {"RUNNING_MODAL"}
+        return inner(self, context, event)
+
+    cls.modal = modal
+
+
+for _cls in _CLASSES:
+    if issubclass(_cls, _Tool) and "modal" in _cls.__dict__:
+        _guard(_cls)
 
 
 def register():

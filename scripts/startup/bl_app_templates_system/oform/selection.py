@@ -17,10 +17,12 @@ from __future__ import annotations
 import time
 
 import bmesh
+import numpy as np
 from mathutils import Vector
 
 import groups
 import inference
+import mesh_cache
 
 # OS-like double-click window (seconds) and movement tolerance (px).
 DOUBLE_S = 0.35
@@ -196,52 +198,36 @@ def pick_mesh(context, bm, mouse, prefer_face=False):
 
     Screen tests use the edit object's world matrix so picks match what you see.
     """
-    from mathutils.bvhtree import BVHTree
-
     mouse_v = Vector(mouse)
     mat = inference._edit_matrix(context)
     bm.edges.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
     bm.verts.ensure_lookup_table()
 
+    mesh = mesh_cache.get(context, bm)
+    screen = mesh_cache.project(context, mat, mesh.points)
+    pointer = (mouse_v.x, mouse_v.y)
+
     # 1) Vertices (points) — highest priority when close
-    best_vert = None
-    best_vert_px = VERT_PX
-    for vert in bm.verts:
-        screen = inference._screen(context, vert.co, mat)
-        if screen is None:
-            continue
-        dist = (screen - mouse_v).length
-        if dist < best_vert_px:
-            best_vert_px = dist
-            best_vert = vert
+    dist = mesh_cache.distances(screen, pointer)
+    i = mesh_cache.nearest(dist, VERT_PX)
+    best_vert = bm.verts[i] if i is not None else None
 
     # 2) Edges (lines)
     best_edge = None
-    best_edge_px = EDGE_PX
-    for edge in bm.edges:
-        a = inference._screen(context, edge.verts[0].co, mat)
-        b = inference._screen(context, edge.verts[1].co, mat)
-        if a is None or b is None:
-            continue
-        ab = b - a
-        length_sq = ab.length_squared
-        if length_sq < 1e-8:
-            continue
-        t = (mouse_v - a).dot(ab) / length_sq
-        t = min(max(t, 0.0), 1.0)
-        dist = (a + ab * t - mouse_v).length
-        if dist < best_edge_px:
-            best_edge_px = dist
-            best_edge = edge
+    if len(mesh.edges):
+        start, span, t, usable = mesh_cache.along(screen, mesh.edges, pointer)
+        dist = np.full(len(mesh.edges), np.inf)
+        t = np.clip(t[usable], 0.0, 1.0)
+        dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[:, None], pointer)
+        i = mesh_cache.nearest(dist, EDGE_PX)
+        best_edge = bm.edges[i] if i is not None else None
 
     # 3) Face raycast in local space
     face_hit = None
     if bm.faces:
         origin_l, direction_l = inference._ray_local(context, mouse, mat)
-        _hit, _n, index, _d = BVHTree.FromBMesh(bm).ray_cast(
-            origin_l, direction_l, 10000.0
-        )
+        _hit, _n, index, _d = mesh.tree().ray_cast(origin_l, direction_l, 10000.0)
         if index is not None and 0 <= index < len(bm.faces):
             face_hit = bm.faces[index]
 
@@ -320,10 +306,8 @@ def hover_snap(context, bm, mouse):
             (a + b) * 0.5, "edge", Vector((0, 0, 1)), b - a, label="On Edge"
         )
     if kind == "face":
-        from mathutils.bvhtree import BVHTree
-
         origin_l, direction_l = inference._ray_local(context, mouse, mat)
-        hit_pt, normal, _i, _d = BVHTree.FromBMesh(bm).ray_cast(
+        hit_pt, normal, _i, _d = mesh_cache.get(context, bm).tree().ray_cast(
             origin_l, direction_l, 10000.0
         )
         if hit_pt is not None:

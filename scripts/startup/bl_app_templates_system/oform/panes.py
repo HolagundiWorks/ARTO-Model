@@ -2,131 +2,317 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Side panes as in ARTO Draft: a strip of icons at the top right of the canvas.
+"""Side panes as ARTO Draft draws them: a floating strip of icons at the right of the canvas, and one pane beside it.
 
-A pane opens over the drawing when the pointer is on its icon (or on a click) and closes
-when the pointer leaves it. Nothing is docked, so the canvas keeps the whole width.
+The pane opens while the pointer is on the strip, stays while the pointer is on either, and closes a moment after it
+leaves. Entity Info stays open while something is selected with the Select tool. The running tool passes its events to
+``event``, so a click on the pane never reaches the drawing.
 """
 
+import time
+
+import blf
 import bpy
-from bpy.props import StringProperty
-from bpy.types import Gizmo, GizmoGroup, Operator
+import gpu
+from gpu_extras.batch import batch_for_shader
 
-# (panel, icon) from top to bottom: SketchUp's tray is on the right, and the tools are on the left.
-LEFT = ()
-RIGHT = (
-    ("OFORM_PT_properties", "PROPERTIES"),
-    ("OFORM_PT_instructor", "INFO"),
+# (pane, title) from top to bottom.
+SECTIONS = (
+    ("info", "Entity Info"),
+    ("tips", "Tips"),
 )
+# ARTO Draft's sizes at 100% display scale.
+_STRIP, _ICON, _WIDTH, _TOP, _MARGIN, _GAP, _ROW, _LINE = 32, 24, 248, 36, 8, 4, 24, 18
+_DELAY = 0.4
 
-_SIZE = 30  # One icon's square, at 100% display scale.
-_under = ""  # The icon the pointer was last on, so a pane opens once per visit.
-_keymaps = []
+_GROUND = (1.0, 1.0, 1.0, 0.72)
+_BORDER = (0.75, 0.75, 0.75, 1.0)
+_HOVER = (0.91, 0.91, 0.91, 1.0)
+_MARK = (0.82, 0.89, 1.0, 1.0)
+_INK = (0.086, 0.086, 0.086, 1.0)
+_QUIET = (0.32, 0.32, 0.32, 1.0)
+_BLUE = (0.0, 0.263, 0.808, 1.0)
+
+_open = ""  # The pane the pointer opened.
+_hot = ""  # The button under the pointer.
+_left_at = 0.0  # When the pointer left, while the pane waits to close.
+_pressed = False
+_handles = []
 
 
 def _scale():
     return bpy.context.preferences.system.ui_scale
 
 
-def icons(region):
-    """(panel, icon, x, y) with the centre of each icon in region pixels."""
-    step = _SIZE * _scale()
-    top = region.height - step
-    found = []
-    for x, strip in ((step * 0.75, LEFT), (region.width - step * 0.75, RIGHT)):
-        for row, (panel, icon) in enumerate(strip):
-            found.append((panel, icon, x, top - row * step))
-    return found
+def _inside(rect, x, y):
+    return rect is not None and rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]
 
 
-def at(region, x, y):
-    half = _SIZE * _scale() / 2
-    for panel, _icon, cx, cy in icons(region):
-        if abs(x - cx) <= half and abs(y - cy) <= half:
-            return panel
-    return ""
+def _redraw():
+    screen = bpy.context.screen
+    for area in (screen.areas if screen else ()):
+        if area.type == "VIEW_3D":
+            area.tag_redraw()
 
 
-def pointer(context, event):
-    """Open the pane under the pointer. True while the pointer is on a strip icon."""
-    global _under
+def _selected(context):
+    """Something is selected while the Select tool runs."""
+    import groups
+
+    if getattr(context.scene, "oform_tool", "") != "oform.tool_select":
+        return False
+    if groups.get_entity(context) is not None:
+        return True
+    obj = groups.context_object(context, create=False)
+    return bool(obj is not None and obj.type == "MESH" and obj.mode == "EDIT" and obj.data.count_selected_items()[0])
+
+
+def current(context):
+    """The pane on show, or nothing."""
+    return _open or ("info" if _selected(context) else "")
+
+
+def strip(region):
+    """The strip's rectangle and each icon's, in region pixels."""
+    s = _scale()
+    right = region.width - _MARGIN * s
+    top = region.height - _TOP * s
+    height = (8 + len(SECTIONS) * _ICON + (len(SECTIONS) - 1) * 2) * s
+    frame = (right - _STRIP * s, top - height, right, top)
+    icons = []
+    y = top - 4 * s
+    for name, _title in SECTIONS:
+        icons.append((name, (frame[0] + 4 * s, y - _ICON * s, frame[2] - 4 * s, y)))
+        y -= (_ICON + 2) * s
+    return frame, icons
+
+
+def _wrap(text, width, size):
+    blf.size(0, size)
+    lines, line = [], ""
+    for word in text.split():
+        trial = (line + " " + word).strip()
+        if line and blf.dimensions(0, trial)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    return lines + [line]
+
+
+def _info(context):
+    import groups
+    import solids
+
+    obj = groups.context_object(context, create=False)
+    entity = groups.get_entity(context)
+    lines = ["Context: " + (obj.name if obj else "—")]
+    if entity is not None:
+        lines += ["Entity: " + entity.name, "Kind: " + groups.kind_of(entity)]
+        if entity.type == "MESH":
+            lines.append("Solid: " + ("yes" if solids.object_is_solid(entity) else "no"))
+    elif obj is not None and obj.type == "MESH" and obj.mode == "EDIT":
+        import bmesh
+
+        bm = bmesh.from_edit_mesh(obj.data)
+        faces = [f for f in bm.faces if f.select]
+        edges = [e for e in bm.edges if e.select]
+        lines.append("Faces {} · Edges {} · Points {}".format(len(faces), len(edges), sum(v.select for v in bm.verts)))
+        if len(faces) == 1:
+            lines.append("Area: {:.3f} m²".format(faces[0].calc_area()))
+        if len(edges) == 1:
+            lines.append("Length: {:.3f} m".format(edges[0].calc_length()))
+    buttons = (("Make Group", "make_group"), ("Explode", "explode"), ("Edit Group", "enter_group"),
+               ("Close Group", "exit_group"), ("Hide Rest of Model", "hide_rest"))
+    return lines, buttons
+
+
+def _tips(context):
+    import ui
+
+    active = ui._active_tool(context)
+    lines = [dict(ui._TOOLS).get(active, "Select")]
+    lines += list(ui.OFORM_PT_instructor._TIPS.get(active, ("See Help for shortcuts",)))
+    return lines, ()
+
+
+def body(context, region):
+    """The open pane: its rectangle, lines of text and buttons. None when no pane is open."""
+    name = current(context)
+    if not name:
+        return None
+    s = _scale()
+    frame, _icons = strip(region)
+    right = frame[0] - _GAP * s
+    left = right - _WIDTH * s
+    top = frame[3]
+    title = dict(SECTIONS)[name]
+    texts, buttons = _info(context) if name == "info" else _tips(context)
+    size = 11 * s
+    y = top - _ROW * s
+    rows = [(title, left + 8 * s, y + 7 * s, _BLUE, size * 1.05)]
+    for text in texts:
+        for line in _wrap(text, (_WIDTH - 16) * s, size):
+            y -= _LINE * s
+            rows.append((line, left + 8 * s, y + 5 * s, _INK if name == "info" else _QUIET, size))
+    placed = []
+    y -= _GAP * s
+    half = (_WIDTH - 8 * 2 - _GAP) / 2 * s
+    for index, (label, op) in enumerate(buttons):
+        column = index % 2
+        if column == 0:
+            y -= (_ROW + _GAP) * s
+        x = left + 8 * s + column * (half + _GAP * s)
+        wide = column == 0 and index == len(buttons) - 1
+        placed.append((label, op, (x, y, right - 8 * s if wide else x + half, y + _ROW * s)))
+    return (left, y - 8 * s, right, top), rows, placed
+
+
+def _rounded(rect, color, radius):
+    import math
+
+    x0, y0, x1, y1 = rect
+    r = min(radius, (x1 - x0) / 2, (y1 - y0) / 2)
+    points = []
+    for cx, cy, start in ((x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180), (x1 - r, y0 + r, 270)):
+        for step in range(5):
+            angle = math.radians(start + step * 22.5)
+            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    shader.uniform_float("color", color)
+    batch_for_shader(shader, "TRI_STRIP", {"pos": _zigzag(points)}).draw(shader)
+
+
+def _zigzag(points):
+    """A convex outline as a triangle strip."""
+    ordered, low, high = [points[0]], 1, len(points) - 1
+    while low <= high:
+        ordered.append(points[low])
+        low += 1
+        if low <= high:
+            ordered.append(points[high])
+            high -= 1
+    return ordered
+
+
+def _floating(rect, ground=_GROUND, radius=8):
+    s = _scale()
+    _rounded(rect, _BORDER, radius * s)
+    _rounded((rect[0] + s, rect[1] + s, rect[2] - s, rect[3] - s), ground, (radius - 1) * s)
+
+
+def _text(text, x, y, color, size):
+    blf.size(0, size)
+    blf.color(0, *color)
+    blf.position(0, x, y, 0)
+    blf.draw(0, text)
+
+
+def _icon(section, rect, color):
+    """A list for Entity Info, a question mark for Tips."""
+    s = _scale()
+    x, y = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    if section == "tips":
+        blf.size(0, 15 * s)
+        width, height = blf.dimensions(0, "?")
+        _text("?", x - width / 2, y - height / 2, color, 15 * s)
+        return
+    for row in (-5, 0, 5):
+        _rounded((x - 7 * s, y + (row - 1) * s, x - 5 * s, y + (row + 1) * s), color, s)
+        _rounded((x - 3 * s, y + (row - 1) * s, x + 7 * s, y + (row + 1) * s), color, s)
+
+
+def _draw():
+    context = bpy.context
+    area, region = context.area, context.region
+    if area is None or area.type != "VIEW_3D" or region is None or region.type != "WINDOW":
+        return
+    gpu.state.blend_set("ALPHA")
+    frame, icons = strip(region)
+    _floating(frame)
+    name = current(context)
+    s = _scale()
+    for section, rect in icons:
+        if section == name:
+            _rounded(rect, _MARK, 4 * s)
+        _icon(section, rect, _BLUE if section == name else _INK)
+    shown = body(context, region)
+    if shown:
+        rect, rows, buttons = shown
+        _floating(rect)
+        for row in rows:
+            _text(*row)
+        for label, op, button in buttons:
+            _floating(button, _HOVER if op == _hot else (1.0, 1.0, 1.0, 0.9), 4)
+            blf.size(0, 11 * s)
+            width = blf.dimensions(0, label)[0]
+            _text(label, (button[0] + button[2] - width) / 2, button[1] + 7 * s, _INK, 11 * s)
+    gpu.state.blend_set("NONE")
+
+
+def _close():
+    """Timer: close the pane once the pointer has been away long enough."""
+    global _open, _left_at
+    if not _left_at:
+        return None
+    wait = _left_at + _DELAY - time.monotonic()
+    if wait > 0:
+        return wait
+    _open, _left_at = "", 0.0
+    _redraw()
+    return None
+
+
+def event(context, event):
+    """Handle a tool's event over the strip or the pane. True when the tool must not see it."""
+    global _open, _hot, _left_at, _pressed
     area, region = context.area, context.region
     if area is None or area.type != "VIEW_3D" or region is None or region.type != "WINDOW":
         return False
-    panel = at(region, event.mouse_region_x, event.mouse_region_y)
-    if event.type == "MOUSEMOVE":
-        entered = panel and panel != _under
-        _under = panel
-        if entered:
-            bpy.ops.wm.call_panel("INVOKE_DEFAULT", name=panel, keep_open=False)
-    return bool(panel)
-
-
-class OFORM_OT_pane_hover(Operator):
-    bl_idname = "oform.pane_hover"
-    bl_label = "Side Pane Under Pointer"
-    bl_options = {"INTERNAL"}
-
-    def invoke(self, context, event):
-        pointer(context, event)
-        return {"PASS_THROUGH"}
-
-
-class OFORM_OT_pane_open(Operator):
-    bl_idname = "oform.pane_open"
-    bl_label = "Open Side Pane"
-    bl_description = "Open this pane"
-    bl_options = {"INTERNAL"}
-
-    panel: StringProperty()
-
-    def invoke(self, context, _event):
-        bpy.ops.wm.call_panel("INVOKE_DEFAULT", name=self.panel, keep_open=False)
-        return {"FINISHED"}
-
-
-class OFORM_GGT_panes(GizmoGroup):
-    bl_idname = "OFORM_GGT_panes"
-    bl_label = "Side Panes"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "WINDOW"
-    bl_options = {"PERSISTENT", "SCALE"}
-
-    def setup(self, _context):
-        for panel, icon in LEFT + RIGHT:
-            gizmo = self.gizmos.new("GIZMO_GT_button_2d")
-            gizmo.icon = icon
-            gizmo.draw_options = {"BACKDROP", "OUTLINE"}
-            gizmo.color = 1.0, 1.0, 1.0
-            gizmo.alpha = 0.9
-            gizmo.color_highlight = 0.82, 0.89, 1.0
-            gizmo.alpha_highlight = 1.0
-            gizmo.scale_basis = _SIZE * 0.45
-            gizmo.target_set_operator("oform.pane_open").panel = panel
-
-    def draw_prepare(self, context):
-        for gizmo, (_panel, _icon, x, y) in zip(self.gizmos, icons(context.region)):
-            gizmo.matrix_basis[0][3] = x
-            gizmo.matrix_basis[1][3] = y
-
-
-_CLASSES = (OFORM_OT_pane_hover, OFORM_OT_pane_open, OFORM_GGT_panes)
+    if event.type not in {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE", "LEFTMOUSE", "RIGHTMOUSE"}:
+        return False
+    x, y = event.mouse_region_x, event.mouse_region_y
+    frame, icons = strip(region)
+    icon = next((name for name, rect in icons if _inside(rect, x, y)), "")
+    shown = body(context, region)
+    on_body = bool(shown) and _inside((shown[0][0], shown[0][1], frame[0], shown[0][3]), x, y)
+    over = _inside(frame, x, y) or on_body
+    button = next((op for _l, op, rect in shown[2] if _inside(rect, x, y)), "") if shown else ""
+    if icon and icon != _open:
+        _open = icon
+        _redraw()
+    if button != _hot:
+        _hot = button
+        _redraw()
+    if over:
+        _left_at = 0.0
+    elif _open and not _left_at:
+        _left_at = time.monotonic()
+        if not bpy.app.timers.is_registered(_close):
+            bpy.app.timers.register(_close, first_interval=_DELAY)
+    if event.type == "LEFTMOUSE" and event.value == "RELEASE" and _pressed:
+        _pressed = False
+        return True
+    if not over:
+        return False
+    if event.type == "LEFTMOUSE" and event.value in {"PRESS", "DOUBLE_CLICK"}:
+        _pressed = True
+        if button:
+            try:
+                getattr(bpy.ops.oform, button)(True)
+            except RuntimeError:
+                pass
+            _redraw()
+    return True
 
 
 def register():
-    for cls in _CLASSES:
-        if not getattr(cls, "is_registered", False):
-            bpy.utils.register_class(cls)
-    config = bpy.context.window_manager.keyconfigs.addon
-    if config is not None and not _keymaps:
-        keymap = config.keymaps.new(name="3D View", space_type="VIEW_3D")
-        _keymaps.append((keymap, keymap.keymap_items.new("oform.pane_hover", "MOUSEMOVE", "ANY", any=True)))
+    if not bpy.app.background and not _handles:
+        _handles.append(bpy.types.SpaceView3D.draw_handler_add(_draw, (), "WINDOW", "POST_PIXEL"))
 
 
 def unregister():
-    for keymap, item in _keymaps:
-        keymap.keymap_items.remove(item)
-    _keymaps.clear()
-    for cls in reversed(_CLASSES):
-        if getattr(cls, "is_registered", False):
-            bpy.utils.unregister_class(cls)
+    while _handles:
+        bpy.types.SpaceView3D.draw_handler_remove(_handles.pop(), "WINDOW")
+    if bpy.app.timers.is_registered(_close):
+        bpy.app.timers.unregister(_close)

@@ -10,12 +10,14 @@ axis / parallel locks → Snap with guide segments for the preview renderer.
 
 from __future__ import annotations
 
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import intersect_line_line
 from bpy_extras import view3d_utils
 
 import geom
+import mesh_cache
 
 VERTEX_PX = 16.0
 EDGE_PX = 14.0
@@ -238,84 +240,52 @@ def infer(
 
     candidates = []
 
-    # --- Point snaps (screen-space, mesh-local → world for projection) ---
-    for vert in bm.verts:
-        screen = _screen(context, vert.co, mat)
-        if screen is None:
-            continue
-        dist = (screen - mouse_v).length
-        if dist <= VERTEX_PX:
-            candidates.append((dist, 0, Snap(vert.co, "vertex", active_plane.normal)))
+    # Nearest point, midpoint, edge and aligned spot, each in one pass over the whole mesh.
+    mesh = mesh_cache.get(context, bm)
+    points, edges = mesh.points, mesh.edges
+    screen = mesh_cache.project(context, mat, points)
+    pointer = (mouse_v.x, mouse_v.y)
 
-    for edge in bm.edges:
-        a_co = edge.verts[0].co
-        b_co = edge.verts[1].co
-        mid = (a_co + b_co) * 0.5
-        screen = _screen(context, mid, mat)
-        if screen is not None:
-            dist = (screen - mouse_v).length
-            if dist <= VERTEX_PX:
-                tangent = b_co - a_co
-                candidates.append(
-                    (dist, 1, Snap(mid, "midpoint", active_plane.normal, tangent))
-                )
-        a = _screen(context, a_co, mat)
-        b = _screen(context, b_co, mat)
-        if a is None or b is None:
-            continue
-        ab = b - a
-        length_sq = ab.length_squared
-        if length_sq < 1e-8:
-            continue
-        t = (mouse_v - a).dot(ab) / length_sq
-        if 0.0 <= t <= 1.0:
-            closest = a + ab * t
-            dist = (closest - mouse_v).length
-            if dist <= EDGE_PX:
-                co = a_co.lerp(b_co, t)
-                tangent = b_co - a_co
-                candidates.append(
-                    (dist, 2, Snap(co, "edge", active_plane.normal, tangent))
-                )
+    dist = mesh_cache.distances(screen, pointer)
+    i = mesh_cache.nearest(dist, VERTEX_PX)
+    if i is not None:
+        candidates.append((dist[i], 0, Snap(Vector(points[i]), "vertex", active_plane.normal)))
+
+    if len(edges):
+        first, second = points[edges[:, 0]], points[edges[:, 1]]
+        middle = (first + second) / 2.0
+        dist = mesh_cache.distances(mesh_cache.project(context, mat, middle), pointer)
+        i = mesh_cache.nearest(dist, VERTEX_PX)
+        if i is not None:
+            tangent = Vector(second[i]) - Vector(first[i])
+            candidates.append((dist[i], 1, Snap(Vector(middle[i]), "midpoint", active_plane.normal, tangent)))
+        start, span, t, usable = mesh_cache.along(screen, edges, pointer)
+        usable &= (t >= 0.0) & (t <= 1.0)
+        dist = np.full(len(edges), np.inf)
+        dist[usable] = mesh_cache.distances(start[usable] + span[usable] * t[usable, None], pointer)
+        i = mesh_cache.nearest(dist, EDGE_PX)
+        if i is not None:
+            a_co, b_co = Vector(first[i]), Vector(second[i])
+            candidates.append((dist[i], 2, Snap(a_co.lerp(b_co, t[i]), "edge", active_plane.normal, b_co - a_co)))
 
     # From-point / square / alignment when an anchor exists
-    if anchor is not None:
-        for other in bm.verts:
-            # Align X/Y/Z with anchor (from point)
-            for axis_name, vec in (("X", Vector((1, 0, 0))), ("Y", Vector((0, 1, 0))), ("Z", Vector((0, 0, 1)))):
-                projected = Vector(anchor)
-                if axis_name == "X":
-                    projected.x = other.co.x
-                elif axis_name == "Y":
-                    projected.y = other.co.y
-                else:
-                    projected.z = other.co.z
-                screen = _screen(context, projected)
-                if screen is None:
-                    continue
-                dist = (screen - mouse_v).length
-                if dist <= ALIGN_PX:
-                    guides = [[Vector(anchor), projected]]
-                    candidates.append(
-                        (
-                            dist,
-                            3,
-                            Snap(
-                                projected,
-                                "from_point",
-                                active_plane.normal,
-                                vec,
-                                label="From Point",
-                                guides=guides,
-                            ),
-                        )
-                    )
+    if anchor is not None and len(points):
+        for axis_index, vec in enumerate((Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))):
+            aligned = np.tile(np.array(anchor, dtype=np.float64), (len(points), 1))
+            aligned[:, axis_index] = points[:, axis_index]
+            dist = mesh_cache.distances(mesh_cache.project(context, mat, aligned), pointer)
+            i = mesh_cache.nearest(dist, ALIGN_PX)
+            if i is not None:
+                projected = Vector(aligned[i])
+                candidates.append((dist[i], 3, Snap(
+                    projected, "from_point", active_plane.normal, vec,
+                    label="From Point", guides=[[Vector(anchor), projected]],
+                )))
 
     # Face hit (BVH in local space) — also seeds plane when none locked
     face_hit = None
     if len(bm.faces):
-        tree = BVHTree.FromBMesh(bm, epsilon=0.0)
-        hit, normal, index, _dist = tree.ray_cast(origin_l, direction_l, 10000.0)
+        hit, normal, index, _dist = mesh.tree().ray_cast(origin_l, direction_l, 10000.0)
         if hit is not None:
             face_hit = Snap(hit, "face", normal)
             screen = _screen(context, hit, mat)

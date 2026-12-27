@@ -28,6 +28,8 @@ $unwanted = @(
     '*\python\lib\site-packages\mesonbuild*', '*\python\lib\site-packages\meson*', '*\python\lib\site-packages\docutils*',
     '*\python\lib\site-packages\MaterialX', '*\python\lib\site-packages\openvdb*', '*\python\lib\site-packages\pxr',
     '*\python\lib\site-packages\OpenImageIO', '*\python\lib\site-packages\oslquery*',
+    # Python's tools for installing packages and reading its own manual.
+    '*\python\lib\venv', '*\python\lib\ensurepip', '*\python\lib\pydoc_data',
     # Sculpt and paint brushes, hair and effect node groups, render look-alikes.
     '*\datafiles\assets\brushes', '*\datafiles\assets\nodes', '*\datafiles\studiolights\matcap', '*\datafiles\studiolights\world',
     # Translating Blender.

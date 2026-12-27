@@ -11,7 +11,8 @@ ARTO Model is **not** affiliated with the Blender Foundation or Trimble. It does
 ARTO Model opens a model ready to draw in.
 
 - **Menus:** File, Edit, View, Camera, Draw, Tools, Window, Help.
-- **Left:** the Large Tool Set, in two columns.
+- **Top left:** the tools, as a strip of five groups: Select, Draw, Modify, Construction and Camera. Point at a group
+  to open its pane; its icon shows the tool in use.
 - **Top right:** Entity Info and Tips. Point at an icon to open its pane; Entity Info stays open while something is
   selected with the Select tool.
 - **Bottom:** what the tool expects, the model unit, and Measurements.

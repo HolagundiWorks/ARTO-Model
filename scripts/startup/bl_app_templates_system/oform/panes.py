@@ -2,11 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Side panes as ARTO Draft draws them: a floating strip of icons at the right of the canvas, and one pane beside it.
+"""Side panes as ARTO Draft draws them: a floating strip of icons at each side of the canvas, and one pane beside it.
 
-The pane opens while the pointer is on the strip, stays while the pointer is on either, and closes a moment after it
-leaves. Entity Info stays open while something is selected with the Select tool. The running tool passes its events to
-``event``, so a click on the pane never reaches the drawing.
+The strip at the left holds the tools, in SketchUp's groups; the one at the right holds Entity Info and Tips. A pane
+opens while the pointer is on its strip, stays while the pointer is on either, and closes a moment after it leaves.
+Entity Info stays open while something is selected with the Select tool. The running tool passes its events to
+``event``, so a click on a pane never reaches the drawing.
 """
 
 import time
@@ -16,11 +17,15 @@ import bpy
 import gpu
 from gpu_extras.batch import batch_for_shader
 
-# (pane, title) from top to bottom.
+# (pane, title) from top to bottom of the right strip.
 SECTIONS = (
     ("info", "Entity Info"),
     ("tips", "Tips"),
 )
+# The left strip: a title for each run of tools in the Large Tool Set (ui._LARGE_TOOL_SET).
+TOOL_SECTIONS = ("Select", "Draw", "Modify", "Construction", "Camera")
+# Names too long for half a pane.
+_SHORT = {"oform.make_component": "Component"}
 # ARTO Draft's sizes at 100% display scale.
 _STRIP, _ICON, _WIDTH, _TOP, _MARGIN, _GAP, _ROW, _LINE = 32, 24, 248, 36, 8, 4, 24, 18
 _DELAY = 0.4
@@ -73,10 +78,12 @@ _TIPS = {
     ),
 }
 
-_open = ""  # The pane the pointer opened.
+_SIDES = ("left", "right")
+_open = {side: "" for side in _SIDES}  # The pane the pointer opened.
+_left_at = {side: 0.0 for side in _SIDES}  # When the pointer left, while the pane waits to close.
 _hot = ""  # The button under the pointer.
-_left_at = 0.0  # When the pointer left, while the pane waits to close.
-_pressed = False
+_pressed = None  # The button pressed, "" for a press elsewhere on a pane, None when the mouse is up.
+_textures = {}
 _handles = []
 
 
@@ -107,21 +114,38 @@ def _selected(context):
     return bool(obj is not None and obj.type == "MESH" and obj.mode == "EDIT" and obj.data.count_selected_items()[0])
 
 
-def current(context):
-    """The pane on show, or nothing."""
-    return _open or ("info" if _selected(context) else "")
+def tool_groups():
+    """(title, ((tool, label), ...)) for each section of the left strip."""
+    import ui
+
+    groups, run = [], []
+    for item in (*ui._LARGE_TOOL_SET, None):
+        if item is not None:
+            run.append(item)
+        elif run:
+            groups.append(tuple(run))
+            run = []
+    return tuple(zip(TOOL_SECTIONS, groups))
 
 
-def strip(region):
-    """The strip's rectangle and each icon's, in region pixels."""
+def current(context, side="right"):
+    """The pane on show on a side, or nothing."""
+    if _open[side] or side == "left":
+        return _open[side]
+    return "info" if _selected(context) else ""
+
+
+def strip(region, side="right"):
+    """A strip's rectangle and each icon's, in region pixels."""
     s = _scale()
-    right = region.width - _MARGIN * s
+    names = TOOL_SECTIONS if side == "left" else tuple(name for name, _title in SECTIONS)
+    x0 = _MARGIN * s if side == "left" else region.width - (_MARGIN + _STRIP) * s
     top = region.height - _TOP * s
-    height = (8 + len(SECTIONS) * _ICON + (len(SECTIONS) - 1) * 2) * s
-    frame = (right - _STRIP * s, top - height, right, top)
+    height = (8 + len(names) * _ICON + (len(names) - 1) * 2) * s
+    frame = (x0, top - height, x0 + _STRIP * s, top)
     icons = []
     y = top - 4 * s
-    for name, _title in SECTIONS:
+    for name in names:
         icons.append((name, (frame[0] + 4 * s, y - _ICON * s, frame[2] - 4 * s, y)))
         y -= (_ICON + 2) * s
     return frame, icons
@@ -176,18 +200,21 @@ def _tips(context):
     return lines, ()
 
 
-def body(context, region):
+def body(context, region, side="right"):
     """The open pane: its rectangle, lines of text and buttons. None when no pane is open."""
-    name = current(context)
+    name = current(context, side)
     if not name:
         return None
     s = _scale()
-    frame, _icons = strip(region)
-    right = frame[0] - _GAP * s
-    left = right - _WIDTH * s
+    frame, _icons = strip(region, side)
+    left = frame[2] + _GAP * s if side == "left" else frame[0] - (_GAP + _WIDTH) * s
+    right = left + _WIDTH * s
     top = frame[3]
-    title = dict(SECTIONS)[name]
-    texts, buttons = _info(context) if name == "info" else _tips(context)
+    if side == "left":
+        title, texts, buttons = name, (), tuple((_SHORT.get(op, label), op) for op, label in dict(tool_groups())[name])
+    else:
+        title = dict(SECTIONS)[name]
+        texts, buttons = _info(context) if name == "info" else _tips(context)
     size = 11 * s
     y = top - _ROW * s
     rows = [(title, left + 8 * s, y + 7 * s, _BLUE, size * 1.05)]
@@ -203,7 +230,8 @@ def body(context, region):
         if column == 0:
             y -= (_ROW + _GAP) * s
         x = left + 8 * s + column * (half + _GAP * s)
-        wide = column == 0 and index == len(buttons) - 1
+        # Entity Info fills an odd last row; the tools keep to their two columns.
+        wide = side == "right" and column == 0 and index == len(buttons) - 1
         placed.append((label, op, (x, y, right - 8 * s if wide else x + half, y + _ROW * s)))
     return (left, y - 8 * s, right, top), rows, placed
 
@@ -248,6 +276,32 @@ def _text(text, x, y, color, size):
     blf.draw(0, text)
 
 
+def _texture(idname):
+    """A tool's glyph as a texture, or None."""
+    if idname not in _textures:
+        import ui
+
+        _textures[idname] = None
+        if ui._tool_icon_value(idname):
+            preview = ui._TOOL_PREVIEWS[idname.replace(".", "_")]
+            width, height = preview.image_size
+            if width and height:
+                pixels = gpu.types.Buffer("FLOAT", width * height * 4, preview.image_pixels_float[:])
+                _textures[idname] = gpu.types.GPUTexture((width, height), format="RGBA16F", data=pixels)
+    return _textures[idname]
+
+
+def _glyph(idname, x, y, size):
+    """Draw a tool's glyph with its lower left corner at x, y."""
+    texture = _texture(idname)
+    if texture is None:
+        return
+    shader = gpu.shader.from_builtin("IMAGE")
+    shader.uniform_sampler("image", texture)
+    corners = ((x, y), (x + size, y), (x + size, y + size), (x, y + size))
+    batch_for_shader(shader, "TRI_FAN", {"pos": corners, "texCoord": ((0, 0), (1, 0), (1, 1), (0, 1))}).draw(shader)
+
+
 def _icon(section, rect, color):
     """A list for Entity Info, a question mark for Tips."""
     s = _scale()
@@ -262,87 +316,135 @@ def _icon(section, rect, color):
         _rounded((x - 3 * s, y + (row - 1) * s, x + 7 * s, y + (row + 1) * s), color, s)
 
 
+def _draw_side(context, region, side, active):
+    s = _scale()
+    frame, icons = strip(region, side)
+    _floating(frame)
+    name = current(context, side)
+    groups = dict(tool_groups()) if side == "left" else {}
+    for section, rect in icons:
+        if side == "left":
+            tools = [op for op, _label in groups[section]]
+            # The group in use shows the running tool's glyph, and is marked.
+            if active in tools:
+                _rounded(rect, _MARK, 4 * s)
+            elif section == name:
+                _rounded(rect, _HOVER, 4 * s)
+            gpu.state.blend_set("ALPHA")
+            _glyph(active if active in tools else tools[0], rect[0] + 2 * s, rect[1] + 2 * s, 20 * s)
+        else:
+            if section == name:
+                _rounded(rect, _MARK, 4 * s)
+            _icon(section, rect, _BLUE if section == name else _INK)
+    shown = body(context, region, side)
+    if not shown:
+        return
+    rect, rows, buttons = shown
+    _floating(rect)
+    for row in rows:
+        _text(*row)
+    for label, op, button in buttons:
+        ground = _MARK if op == active else _HOVER if op == _hot else (1.0, 1.0, 1.0, 0.9)
+        _floating(button, ground, 4)
+        blf.size(0, 11 * s)
+        if side == "left":
+            gpu.state.blend_set("ALPHA")
+            _glyph(op, button[0] + 4 * s, button[1] + 4 * s, 16 * s)
+            _text(label, button[0] + 24 * s, button[1] + 7 * s, _INK, 11 * s)
+        else:
+            width = blf.dimensions(0, label)[0]
+            _text(label, (button[0] + button[2] - width) / 2, button[1] + 7 * s, _INK, 11 * s)
+
+
 def _draw():
+    import ui
+
     context = bpy.context
     area, region = context.area, context.region
     if area is None or area.type != "VIEW_3D" or region is None or region.type != "WINDOW":
         return
+    active = ui._active_tool(context)
     gpu.state.blend_set("ALPHA")
-    frame, icons = strip(region)
-    _floating(frame)
-    name = current(context)
-    s = _scale()
-    for section, rect in icons:
-        if section == name:
-            _rounded(rect, _MARK, 4 * s)
-        _icon(section, rect, _BLUE if section == name else _INK)
-    shown = body(context, region)
-    if shown:
-        rect, rows, buttons = shown
-        _floating(rect)
-        for row in rows:
-            _text(*row)
-        for label, op, button in buttons:
-            _floating(button, _HOVER if op == _hot else (1.0, 1.0, 1.0, 0.9), 4)
-            blf.size(0, 11 * s)
-            width = blf.dimensions(0, label)[0]
-            _text(label, (button[0] + button[2] - width) / 2, button[1] + 7 * s, _INK, 11 * s)
+    for side in _SIDES:
+        _draw_side(context, region, side, active)
+        gpu.state.blend_set("ALPHA")
     gpu.state.blend_set("NONE")
 
 
 def _close():
-    """Timer: close the pane once the pointer has been away long enough."""
-    global _open, _left_at
-    if not _left_at:
-        return None
-    wait = _left_at + _DELAY - time.monotonic()
-    if wait > 0:
-        return wait
-    _open, _left_at = "", 0.0
-    _redraw()
-    return None
+    """Timer: close a pane once the pointer has been away long enough."""
+    waits = []
+    for side in _SIDES:
+        if not _left_at[side]:
+            continue
+        wait = _left_at[side] + _DELAY - time.monotonic()
+        if wait > 0:
+            waits.append(wait)
+        else:
+            _open[side], _left_at[side] = "", 0.0
+            _redraw()
+    return min(waits) if waits else None
+
+
+def _run(op):
+    """Press a pane's button."""
+    import tools
+
+    if any(op == tool for _title, group in tool_groups() for tool, _label in group):
+        tools._later(op.split(".")[1])
+        return
+    try:
+        getattr(bpy.ops.oform, op)(True)
+    except RuntimeError:
+        pass
 
 
 def event(context, event):
-    """Handle a tool's event over the strip or the pane. True when the tool must not see it."""
-    global _open, _hot, _left_at, _pressed
+    """Handle a tool's event over a strip or a pane. True when the tool must not see it."""
+    global _hot, _pressed
     area, region = context.area, context.region
     if area is None or area.type != "VIEW_3D" or region is None or region.type != "WINDOW":
         return False
     if event.type not in {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE", "LEFTMOUSE", "RIGHTMOUSE"}:
         return False
     x, y = event.mouse_region_x, event.mouse_region_y
-    frame, icons = strip(region)
-    icon = next((name for name, rect in icons if _inside(rect, x, y)), "")
-    shown = body(context, region)
-    on_body = bool(shown) and _inside((shown[0][0], shown[0][1], frame[0], shown[0][3]), x, y)
-    over = _inside(frame, x, y) or on_body
-    button = next((op for _l, op, rect in shown[2] if _inside(rect, x, y)), "") if shown else ""
-    if icon and icon != _open:
-        _open = icon
-        _redraw()
+    over, button = False, ""
+    for side in _SIDES:
+        frame, icons = strip(region, side)
+        icon = next((name for name, rect in icons if _inside(rect, x, y)), "")
+        shown = body(context, region, side)
+        on_body = False
+        if shown:
+            rect = shown[0]
+            # The gap between the strip and its pane counts as the pane.
+            reach = (frame[2], rect[1], rect[2], rect[3]) if side == "left" else (rect[0], rect[1], frame[0], rect[3])
+            on_body = _inside(reach, x, y)
+            button = next((op for _l, op, at in shown[2] if _inside(at, x, y)), button)
+        here = _inside(frame, x, y) or on_body
+        over = over or here
+        if icon and icon != _open[side]:
+            _open[side] = icon
+            _redraw()
+        if here:
+            _left_at[side] = 0.0
+        elif _open[side] and not _left_at[side]:
+            _left_at[side] = time.monotonic()
+            if not bpy.app.timers.is_registered(_close):
+                bpy.app.timers.register(_close, first_interval=_DELAY)
     if button != _hot:
         _hot = button
         _redraw()
-    if over:
-        _left_at = 0.0
-    elif _open and not _left_at:
-        _left_at = time.monotonic()
-        if not bpy.app.timers.is_registered(_close):
-            bpy.app.timers.register(_close, first_interval=_DELAY)
-    if event.type == "LEFTMOUSE" and event.value == "RELEASE" and _pressed:
-        _pressed = False
+    if event.type == "LEFTMOUSE" and event.value == "RELEASE" and _pressed is not None:
+        # A button acts when the mouse is let go on it.
+        if _pressed and _pressed == button:
+            _run(button)
+            _redraw()
+        _pressed = None
         return True
     if not over:
         return False
     if event.type == "LEFTMOUSE" and event.value in {"PRESS", "DOUBLE_CLICK"}:
-        _pressed = True
-        if button:
-            try:
-                getattr(bpy.ops.oform, button)(True)
-            except RuntimeError:
-                pass
-            _redraw()
+        _pressed = button
     return True
 
 
@@ -356,3 +458,4 @@ def unregister():
         bpy.types.SpaceView3D.draw_handler_remove(_handles.pop(), "WINDOW")
     if bpy.app.timers.is_registered(_close):
         bpy.app.timers.unregister(_close)
+    _textures.clear()

@@ -4,7 +4,7 @@
 
 """Menus, status bar, keymap, theme and the starting window.
 
-The window is a menu bar, the tool column on the left and one view. The side
+The window is a menu bar, one view. The side
 panes float on the view (panes.py).
 """
 
@@ -19,13 +19,11 @@ from bpy.props import EnumProperty, FloatVectorProperty, StringProperty
 from bpy.types import Menu, Operator, Panel
 
 import brand
-import design
 
 _DRAW = []
 _KEYMAPS = []
 _SAVED_KEYS = []
 _UI = False
-_ICON_SCALE = design.ICON_SCALE
 
 
 # SketchUp Large Tool Set order (icon-only). Separators match the reference strip.
@@ -701,13 +699,6 @@ def _draw_about(self, _context):
     column.label(text=brand.LICENSE_LINE)
 
 
-def _draw_properties_header(self, context):
-    """The tool column has no header."""
-    if _is_toolbar_area(context.area):
-        return
-    self.layout.label(text=brand.PRODUCT)
-
-
 def _active_tool(context):
     scene = context.scene
     active = getattr(scene, "oform_tool", "") if scene is not None else ""
@@ -941,13 +932,13 @@ def _disable_foreign_io():
 
 
 def _close_extra_areas(context):
-    """Keep only the modeling shell: 3D view, top bar, status, left tools pane."""
+    """Keep only the modeling shell: 3D view, top bar and status."""
     window = context.window
     screen = context.screen if context.screen is not None else getattr(window, "screen", None)
     if window is None or screen is None:
         return
     screen.show_statusbar = True
-    keep = {"VIEW_3D", "TOPBAR", "STATUSBAR", "PROPERTIES"}
+    keep = {"VIEW_3D", "TOPBAR", "STATUSBAR"}
     for _guard in range(24):
         extra = [area for area in screen.areas if area.type not in keep]
         if not extra:
@@ -967,93 +958,6 @@ def _close_extra_areas(context):
             return
 
 
-def _ui_scale():
-    """Blender pixel scale (DPI and the Interface UI Scale preference)."""
-    try:
-        system = bpy.context.preferences.system
-        dpi = float(getattr(system, "dpi", 72) or 72)
-        ui = float(getattr(system, "ui_scale", 1.0) or 1.0)
-        return max(1.0, (dpi / 72.0) * ui)
-    except (AttributeError, TypeError, ValueError):
-        return 1.0
-
-
-def _toolbar_target_px():
-    """Pixel width of the tool column: two buttons plus panel padding."""
-    return int(round(78 * _ui_scale()))
-
-
-def _is_toolbar_area(area):
-    """The narrow, tall column left of the canvas that holds the tools."""
-    if area is None or area.type != "PROPERTIES":
-        return False
-    height = int(getattr(area, "height", 0) or 0)
-    width = int(getattr(area, "width", 0) or 0)
-    return 0 < width <= int(150 * _ui_scale()) and height > width * 3
-
-
-def _tool_button(layout, context, idname):
-    """20px glyph. The tile fills only while hovered or while the tool is active."""
-    active = _active_tool(context)
-    filled = idname == active
-    custom = _tool_icon_value(idname)
-    kwargs = {"text": "", "depress": filled, "emboss": filled}
-    if custom:
-        kwargs["icon_value"] = custom
-    else:
-        kwargs["icon"] = _tool_icon(idname)
-    layout.operator(idname, **kwargs)
-
-
-def _group_divider(layout):
-    """Thin line between tool groups."""
-    try:
-        layout.separator(factor=1.0, type="LINE")
-    except (TypeError, ValueError):
-        layout.separator(factor=0.6)
-
-
-def _draw_tool_bar(layout, context):
-    """SketchUp's Large Tool Set: two columns down the left of the canvas."""
-    column = layout.column(align=False)
-    group = []
-    for item in (*_LARGE_TOOL_SET, None):
-        if item is not None:
-            group.append(item)
-            continue
-        for start in range(0, len(group), 2):
-            row = column.row(align=True)
-            row.alignment = "CENTER"
-            row.scale_x = _ICON_SCALE
-            row.scale_y = _ICON_SCALE
-            for idname, _label in group[start:start + 2]:
-                _tool_button(row, context, idname)
-        _group_divider(column)
-        group = []
-
-
-class OFORM_PT_tool_bar(Panel):
-    """The tool column on the left."""
-
-    bl_idname = "OFORM_PT_tool_bar"
-    bl_space_type = "PROPERTIES"
-    bl_region_type = "WINDOW"
-    bl_context = "scene"
-    bl_label = "Tools"
-    bl_order = -20
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return _is_toolbar_area(context.area)
-
-    def draw(self, context):
-        _draw_tool_bar(self.layout, context)
-
-
-_NAV_PANELS = (OFORM_PT_tool_bar,)
-
-
 class OFORM_OT_preferences_hint(Operator):
     """ARTO Model settings surface — avoids dumping users into Blender Preferences."""
 
@@ -1069,7 +973,7 @@ class OFORM_OT_preferences_hint(Operator):
         layout = self.layout
         layout.label(text=brand.PRODUCT + " preferences")
         layout.separator()
-        layout.label(text="Tools: left column. Entity Info and Tips: top right.")
+        layout.label(text="Tools: top left. Entity Info and Tips: top right.")
         layout.label(text="Measurements: status bar.")
         layout.label(text="Shortcuts: Help menu.")
 
@@ -1240,21 +1144,6 @@ def _hide_empty_view_regions(context, area):
         _apply_view_region_flags(space)
 
 
-def _hide_properties_nav(context, area):
-    """Hide an empty Properties navigation bar if a leftover layout still has one."""
-    window = context.window
-    for region in list(area.regions):
-        if region.type != "NAVIGATION_BAR":
-            continue
-        if getattr(region, "width", 0) <= 8:
-            continue
-        try:
-            with context.temp_override(window=window, area=area, region=region):
-                bpy.ops.screen.region_toggle(region_type="NAVIGATION_BAR")
-        except (RuntimeError, TypeError, AttributeError):
-            pass
-
-
 def _style_view(context):
     """SketchUp-like work area: solid paper, RGB axes, no ground grid."""
     screen = context.screen
@@ -1265,12 +1154,6 @@ def _style_view(context):
     screen.show_statusbar = True
     canvas = brand.palette()["canvas"]
     for area in screen.areas:
-        if area.type == "PROPERTIES":
-            _hide_properties_nav(context, area)
-            space = area.spaces.active
-            if hasattr(space, "show_region_header"):
-                space.show_region_header = False
-            continue
         if area.type != "VIEW_3D":
             continue
         space = area.spaces.active
@@ -1413,110 +1296,20 @@ def _collapse_to_single_view3d(context, screen, window):
     return any(a.type == "VIEW_3D" for a in screen.areas)
 
 
-def _swap_adjacent_areas(context, window, screen, a, b):
-    cursor = (
-        int((a.x + a.width + b.x) * 0.5),
-        int((min(a.y + a.height, b.y + b.height) + max(a.y, b.y)) * 0.5),
-    )
-    try:
-        with context.temp_override(window=window, screen=screen, area=a):
-            result = bpy.ops.screen.area_swap(cursor=cursor)
-        return "FINISHED" in result
-    except (RuntimeError, TypeError, AttributeError):
-        return False
-
-
-def _peel_toolbar(context, window, screen, view):
-    """Put the tool column on the left of the canvas."""
-    width = max(int(getattr(view, "width", 0) or getattr(window, "width", 0) or 1600), 600)
-    factor = _toolbar_target_px() / float(width)
-    if _split_vertical(context, window, screen, view, factor) is None:
-        return view
-    views = sorted((a for a in screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width)
-    if len(views) != 2:
-        return views[-1]
-    bar, canvas = views
-    if bar.x > canvas.x:
-        _swap_adjacent_areas(context, window, screen, bar, canvas)
-        bar, canvas = sorted((a for a in screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width)
-    bar.type = "PROPERTIES"
-    space = bar.spaces.active
-    if hasattr(space, "show_region_header"):
-        # Changing a region needs the window in context; a timer has none.
-        with context.temp_override(window=window, area=bar):
-            space.show_region_header = False
-    _hide_properties_nav(context, bar)
-    return canvas
-
-
-def _split_vertical(context, window, screen, area, factor):
-    region = next((r for r in area.regions if r.type == "WINDOW"), None)
-    ov = {"window": window, "screen": screen, "area": area}
-    if region is not None:
-        ov["region"] = region
-    before = {a.as_pointer() for a in screen.areas}
-    with context.temp_override(**ov):
-        result = bpy.ops.screen.area_split(direction="VERTICAL", factor=factor)
-    if "FINISHED" not in result:
-        return None
-    created = [a for a in screen.areas if a.as_pointer() not in before]
-    return created[0] if created else None
-
-
-def _split_shell(context, screen, window):
-    """[tool column] beside one view. The side panes float on it (panes.py)."""
-    if not _collapse_to_single_view3d(context, screen, window):
-        return False
-    view = next((a for a in screen.areas if a.type == "VIEW_3D"), None)
-    if view is None:
-        return False
-    view = _peel_toolbar(context, window, screen, view)
-    if view is None or view.type != "VIEW_3D":
-        return False
-    return True
-
-
-def _shell_needs_rebuild(screen, window):
-    _ = window
-    views = [a for a in screen.areas if a.type == "VIEW_3D"]
-    props = [a for a in screen.areas if a.type == "PROPERTIES"]
-    return len(views) != 1 or len(props) != 1 or not _is_toolbar_area(props[0])
-
-
 def _open_nav():
-    """Lay out the window: tool column and view."""
+    """Lay out the window: one view. The side panes float on it (panes.py)."""
     try:
         context = bpy.context
-        window = context.window
-        if window is None:
-            return 0.2
+        window = context.window_manager.windows[0] if context.window is None else context.window
         screen = window.screen
-        if _shell_needs_rebuild(screen, window):
-            if not _split_shell(context, screen, window):
-                _collapse_to_single_view3d(context, screen, window)
-                _split_shell(context, screen, window)
-        _use_scene_context(screen)
-        _style_view(context)
-        for area in screen.areas:
-            if _is_toolbar_area(area):
-                with context.temp_override(window=window, area=area):
-                    area.spaces.active.show_region_header = False
+        if len(screen.areas) != 1 or screen.areas[0].type != "VIEW_3D":
+            _collapse_to_single_view3d(context, screen, window)
+        with context.temp_override(window=window):
+            _style_view(bpy.context)
         _remove_unused_ui()
     except Exception:
         traceback.print_exc()
     return None
-
-
-def _use_scene_context(screen):
-    for area in screen.areas:
-        if area.type != "PROPERTIES":
-            continue
-        space = area.spaces.active
-        if hasattr(space, "context"):
-            try:
-                space.context = "SCENE"
-            except (TypeError, ValueError):
-                pass
 
 
 def _keep_tool_running():
@@ -1547,6 +1340,9 @@ def _load_post(_dummy):
         _remove_unused_ui()
     except Exception:
         traceback.print_exc()
+    # A file saved with the old docked tool column opens with it.
+    if not bpy.app.background:
+        bpy.app.timers.register(_open_nav, first_interval=0.05)
 
 
 @persistent
@@ -1573,18 +1369,13 @@ def register():
     panes.register()
     mesh_cache.register()
     from bl_operators.wm import WM_MT_splash, WM_MT_splash_about
-    from bl_ui.space_properties import PROPERTIES_HT_header
     from bl_ui.space_statusbar import STATUSBAR_HT_header
     from bl_ui.space_topbar import TOPBAR_HT_upper_bar, TOPBAR_MT_editor_menus
     from bl_ui.space_view3d import VIEW3D_HT_header
 
     _remove_unused_ui()
-    for cls in _NAV_PANELS:
-        if not getattr(cls, "is_registered", False):
-            bpy.utils.register_class(cls)
     _swap(TOPBAR_MT_editor_menus, "draw", _draw_menus)
     _swap(TOPBAR_HT_upper_bar, "draw", _draw_topbar)
-    _swap(PROPERTIES_HT_header, "draw", _draw_properties_header)
     _swap(WM_MT_splash, "draw", _draw_splash)
     _swap(WM_MT_splash_about, "draw", _draw_about)
     _swap(VIEW3D_HT_header, "draw", _draw_view3d_header)
@@ -1616,9 +1407,6 @@ def unregister():
         cls, name, original = _DRAW.pop()
         setattr(cls, name, original)
 
-    for cls in reversed(_NAV_PANELS):
-        if getattr(cls, "is_registered", False):
-            bpy.utils.unregister_class(cls)
     for cls in reversed(_SHELL_OPS):
         if getattr(cls, "is_registered", False):
             bpy.utils.unregister_class(cls)

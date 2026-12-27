@@ -1,7 +1,7 @@
 # UI design system
 
-ARTO Model follows [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI). Colours are in `brand.py`; sizes and the tool
-strip are in `design.py`.
+ARTO Model follows [ARTO UI](https://github.com/HolagundiWorks/ARTO-UI). Colours are in `brand.py`; the floating
+strips and panes, with their sizes, are in `panes.py`.
 
 | Role | Value | Use |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ Research date: 2026-10-24. Sources: SketchUp QRC 2024 (Windows), [Tips and Trick
 
 | SketchUp | Role | ARTO Model mapping |
 | --- | --- | --- |
-| Large Tool Set (left) | Primary modelling tools, icon-only | Tool column, `_LARGE_TOOL_SET` |
+| Large Tool Set (left) | Primary modelling tools, by group | Left strip and pane, `_LARGE_TOOL_SET` |
 | Status bar centre | Live tool prompt + modifiers | `oform_status` |
 | Measurements / VCB (status right) | Typed dims without clicking | `oform_measure` |
 | Instructor tray | Active-tool how-to | **Tips** pane |
@@ -62,7 +62,7 @@ Workspace advice from MasterSketchUp: enable Large Tool Set, memorize its shortc
 - Soften/smooth Alt unsoften parity
 - Paint Ctrl/Shift match-replace materials
 - Non-destructive Procedural Solids (SketchUp 2025+)
-- DPI matrix QA for the tool column
+- DPI matrix QA for the floating panes
 
 ## Practice checklist
 

@@ -147,8 +147,8 @@ Imported as `bl_app_templates_system.oform`. `register()` must not touch `bpy.co
 | --- | --- |
 | `__init__.py` | Register / unregister |
 | `brand.py` | Colors, mark, product strings, theme |
-| `ui.py` | Menus, tool column, keys, splash/About/status |
-| `panes.py` | Entity Info and Tips, drawn over the view |
+| `ui.py` | Menus, keys, splash/About/status |
+| `panes.py` | Tools, Entity Info and Tips, drawn over the view |
 | `tools.py` | Modal tools / operators (`oform.*`); tool lifecycle |
 | `geom.py` | BMesh edits |
 | `inference.py` | Working planes, snaps, locks, inference guides |

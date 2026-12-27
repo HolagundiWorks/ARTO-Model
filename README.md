@@ -36,7 +36,7 @@ and does **not** read or write SketchUp's `.skp` format. Its IFC4 import and exp
 ## What works
 
 - A Windows build, `make oform 2022b`, giving `oform.exe`
-- SketchUp's layout: the Large Tool Set down the left; menus File, Edit, View, Camera, Draw, Tools, Window and Help;
+- SketchUp's tools in SketchUp's groups on a floating strip at the left; menus File, Edit, View, Camera, Draw, Tools, Window and Help;
   a right-click Entity menu; Entity Info and Tips at the top right; Measurements at the bottom right
 - SketchUp's tools and keys, typed measurements, axis locks, and snapping to endpoints, midpoints, edges and faces
 - Click, double-click and triple-click selection; groups and components

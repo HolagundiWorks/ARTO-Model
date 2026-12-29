@@ -3389,7 +3389,7 @@ def _box_groups(context, start, end, extend):
     current = groups.context_object(context)
     taken = []
     for obj in context.scene.objects:
-        if obj.type != "MESH" or obj == current or not groups.is_container(obj):
+        if obj.type != "MESH" or obj == current or not groups.is_container(obj) or not obj.visible_get():
             continue
         points = [view3d_utils.location_3d_to_region_2d(context.region, context.region_data, obj.matrix_world @ v.co)
                   for v in obj.data.vertices]

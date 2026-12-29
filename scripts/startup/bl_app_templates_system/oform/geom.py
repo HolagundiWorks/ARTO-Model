@@ -13,6 +13,8 @@ import math
 import bmesh
 from mathutils import Matrix, Vector
 
+import solid_push
+
 TOL = 1e-5
 
 
@@ -840,6 +842,9 @@ def add_polygon(bm, points, tol=TOL):
     # Drop a zero-area polygon.
     if (pts[1] - pts[0]).cross(pts[2] - pts[0]).length < 1e-10:
         return None
+    cut_in = solid_push.imprint(bm, pts, tol)
+    if cut_in is not None:
+        return cut_in
     host = find_host_face(bm, pts, tol)
     if host is None or not _strictly_inside(host, pts):
         # After a cut the surface is many coplanar faces — merge, then split.
@@ -971,6 +976,16 @@ def _faces_from_loops(bm, edge, tol):
     """Make the face, or the two faces, that a new edge closes."""
     if edge.link_faces:
         return
+    # Lines running from one side of a face to another cut it in two.
+    chain = solid_push.chain_through(edge)
+    if chain is not None:
+        start, between, end, edges = chain
+        points = [start.co] + between + [end.co]
+        if solid_push.face_holding(start, end, (points[0] + points[1]) / 2) is not None:
+            bmesh.ops.delete(bm, geom=edges, context="EDGES")
+            solid_push.cut(bm, start, end, between)
+            _ensure(bm)
+            return
     a, b = edge.verts
     along = (b.co - a.co).normalized()
     normals = []
@@ -1007,6 +1022,14 @@ def _add_piece(bm, a, b, tol):
     pb = Vector(b)
     if (pb - pa).length <= tol:
         return None
+    start, end = solid_push._vert_at(bm, pa, tol), solid_push._vert_at(bm, pb, tol)
+    if start is not None and end is not None and start != end:
+        found = bm.edges.get((start, end))
+        if found is not None:
+            return found
+        if solid_push.face_holding(start, end, (pa + pb) / 2) is not None and solid_push.cut(bm, start, end, []):
+            _ensure(bm)
+            return bm.edges.get((start, end))
     host = find_host_face(bm, [pa, pb], tol)
     if host is None:
         v1 = _new_vert(bm, pa, tol)
@@ -1531,6 +1554,15 @@ def push_pull(bm, face, distance, copy=False):
     delta = normal * distance
     working = face
     parts = surface(face)
+    if not copy and solid_push.closed(face):
+        result = solid_push.push(bm, face, parts, delta)
+        _ensure(bm)
+        # A solid that cannot be worked out is left as it is: the simpler ways below would damage it.
+        # False means the push takes all of it, which sliding the face flat does.
+        if result is not False:
+            if isinstance(result, bmesh.types.BMFace):
+                _select_only_face(bm, result)
+            return result
     if not copy and (len(parts) > 1 or _slides(face, normal)):
         return _push_surface(bm, parts, delta)
     if copy:

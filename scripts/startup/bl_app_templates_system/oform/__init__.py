@@ -16,7 +16,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+import arto_draft
 import bim
+import project
+import trim
+import scene_tools
 import tools
 import ui
 
@@ -29,6 +33,10 @@ def register():
         return
     ui.register_properties()
     tools.register()
+    scene_tools.register()
+    arto_draft.register()
+    trim.register()
+    project.register()
     bim.register()
     ui.register()
     _registered = True
@@ -40,6 +48,10 @@ def unregister():
         return
     ui.unregister()
     bim.unregister()
+    project.unregister()
+    trim.unregister()
+    arto_draft.unregister()
+    scene_tools.unregister()
     tools.unregister()
     ui.unregister_properties()
     _registered = False

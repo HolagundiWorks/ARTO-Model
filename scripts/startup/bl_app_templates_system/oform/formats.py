@@ -547,6 +547,49 @@ class OFORM_OT_export_obj(_Exchange):
         return self._finish(context, ok, message)
 
 
+def export_fbx(context, path):
+    """The model and its saved views as FBX, which renderers such as D5 open."""
+    import addon_utils
+
+    addon_utils.enable("io_scene_fbx")
+    active = context.view_layer.objects.active
+    mode = active.mode if active is not None else "OBJECT"
+    if mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    try:
+        if not any(obj.type == "MESH" and obj.data.polygons for obj in context.scene.objects):
+            return False, "No faces to export"
+        # Paint is kept as the viewport colour; the FBX writer reads the shader.
+        for material in bpy.data.materials:
+            tree = material.node_tree
+            shader = tree and next((node for node in tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+            if shader:
+                color = material.diffuse_color
+                shader.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
+                shader.inputs["Alpha"].default_value = color[3]
+        bpy.ops.export_scene.fbx(filepath=path, object_types={"MESH", "CAMERA"}, bake_anim=False)
+    except (OSError, RuntimeError) as error:
+        return False, "FBX export failed: {}".format(error)
+    finally:
+        if mode != "OBJECT":
+            bpy.ops.object.mode_set(mode=mode)
+    return True, "Exported " + os.path.basename(path)
+
+
+@_register
+class OFORM_OT_export_fbx(_Exchange):
+    bl_idname = "oform.export_fbx"
+    bl_label = "Export FBX"
+    bl_description = "Export the model and saved views as FBX, for rendering"
+    bl_options = {"REGISTER"}
+    filename_ext = ".fbx"
+    filter_glob: StringProperty(default="*.fbx", options={"HIDDEN"})
+
+    def execute(self, context):
+        ok, message = export_fbx(context, _ensure_ext(self.filepath, ".fbx"))
+        return self._finish(context, ok, message)
+
+
 @_register
 class OFORM_OT_import_dxf(_Exchange):
     bl_idname = "oform.import_dxf"

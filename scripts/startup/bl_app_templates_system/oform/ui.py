@@ -60,7 +60,7 @@ _LARGE_TOOL_SET = (
     ("oform.tool_pan", "Pan"),
     ("oform.tool_zoom", "Zoom"),
     ("oform.tool_zoom_extents", "Zoom Extents"),
-
+    ("oform.tool_walk", "Walk Through"),
 )
 
 # Named groups kept for header status / menus (not drawn as separate panels).
@@ -279,6 +279,9 @@ class OFORM_MT_file_import(Menu):
 
     def draw(self, _context):
         layout = self.layout
+        layout.operator_context = "INVOKE_DEFAULT"
+        layout.operator("oform.draft_import", text="ARTO Draft building…")
+        layout.separator()
         layout.operator("oform.import_obj", text="OBJ (.obj)…")
         layout.operator("oform.import_skp", text="SketchUp (.skp), needs Rhino…")
         layout.operator("oform.import_dwg", text="DWG (.dwg)…")
@@ -295,6 +298,7 @@ class OFORM_MT_file_export(Menu):
         layout = self.layout
         layout.operator("oform.export_obj", text="OBJ (.obj)…")
         layout.operator("oform.export_dxf", text="DXF (.dxf)…")
+        layout.operator("oform.export_fbx", text="FBX (.fbx), for rendering…")
         layout.separator()
         layout.operator("oform.bim_export_ifc", text="IFC (.ifc, .ifczip)…")
 
@@ -311,6 +315,7 @@ class OFORM_MT_file(Menu):
         layout.operator("wm.save_mainfile", text="Save")
         layout.operator("wm.save_as_mainfile", text="Save As…")
         layout.separator()
+        layout.operator("oform.draft_sync", text="Sync with ARTO Draft")
         layout.menu("OFORM_MT_file_import", text="Import")
         layout.menu("OFORM_MT_file_export", text="Export")
         layout.separator()
@@ -352,6 +357,7 @@ class OFORM_MT_linework(Menu):
 
     def draw(self, _context):
         layout = self.layout
+        layout.operator("oform.trim_overlaps", text="Trim Overlaps")
         layout.operator("oform.intersect_faces", text="Intersect Faces")
         layout.operator("oform.weld_edges", text="Weld Edges")
         layout.operator("oform.explode_curve", text="Explode Curve")
@@ -437,11 +443,45 @@ class OFORM_MT_camera(Menu):
         layout = self.layout
         layout.operator("oform.previous_view", text="Previous")
         layout.menu("OFORM_MT_view_standard", text="Standard Views")
+        layout.menu("OFORM_MT_saved_views", text="Saved Views")
+        layout.operator("oform.tool_walk", text="Walk Through")
+        layout.menu("OFORM_MT_tags", text="Tags")
         layout.separator()
         for idname, label in (("oform.tool_orbit", "Orbit"), ("oform.tool_pan", "Pan"), ("oform.tool_zoom", "Zoom")):
             layout.operator(idname, text=label, icon=_tool_icon(idname))
         layout.operator("oform.zoom_window", text="Zoom Window")
         layout.operator("oform.tool_zoom_extents", text="Zoom Extents", icon=_tool_icon("oform.tool_zoom_extents"))
+
+
+class OFORM_MT_saved_views(Menu):
+    bl_idname = "OFORM_MT_saved_views"
+    bl_label = "Saved Views"
+
+    def draw(self, context):
+        import scene_tools
+
+        layout = self.layout
+        layout.operator("oform.view_save", text="Save View")
+        layout.separator()
+        for obj in scene_tools.views(context.scene):
+            layout.operator("oform.view_go", text=obj.name).name = obj.name
+
+
+class OFORM_MT_tags(Menu):
+    bl_idname = "OFORM_MT_tags"
+    bl_label = "Tags"
+
+    def draw(self, context):
+        import scene_tools
+
+        layout = self.layout
+        layout.operator_context = "INVOKE_DEFAULT"
+        layout.operator("oform.tag_new", text="New Tag…")
+        layout.separator()
+        hidden = scene_tools.hidden_tags(context.scene)
+        for name in scene_tools.tags(context.scene):
+            text = ("Show " if name in hidden else "Hide ") + name
+            layout.operator("oform.tag_toggle", text=text).name = name
 
 
 class OFORM_MT_view_standard(Menu):
@@ -648,6 +688,8 @@ _MENUS = (
     OFORM_MT_edit_group,
     OFORM_MT_linework,
     OFORM_MT_edit,
+    OFORM_MT_saved_views,
+    OFORM_MT_tags,
     OFORM_MT_view_standard,
     OFORM_MT_view_style,
     OFORM_MT_view,
@@ -1192,6 +1234,10 @@ def _style_view(context):
             pass
         overlay = space.overlay
         overlay.show_overlays = True
+        # Groups show their edges, but not the lines that only split one flat face.
+        overlay.wireframe_threshold = 0.99
+        # The edges of groups let the face colour through.
+        overlay.wireframe_opacity = 0.7
         overlay.show_floor = False
         if hasattr(overlay, "show_ortho_grid"):
             overlay.show_ortho_grid = False

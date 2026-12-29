@@ -21,6 +21,8 @@ from gpu_extras.batch import batch_for_shader
 SECTIONS = (
     ("info", "Entity Info"),
     ("materials", "Materials"),
+    ("tags", "Tags"),
+    ("views", "Saved Views"),
     ("tips", "Tips"),
 )
 # The left strip: a title for each run of tools in the Large Tool Set (ui._LARGE_TOOL_SET).
@@ -223,6 +225,26 @@ def _info(context):
     return lines, buttons
 
 
+def _tags(context):
+    import scene_tools
+
+    buttons = []
+    for name in scene_tools.tags(context.scene):
+        buttons += [(name, "tag:toggle:" + name), ("Tag selection", "tag:set:" + name)]
+    buttons += [("New Tag…", "tag:new:"), ("Untag", "tag:set:")]
+    return ("Blue is shown. Click a name to hide or show it.",), tuple(buttons)
+
+
+def _views(context):
+    import scene_tools
+
+    buttons = []
+    for obj in scene_tools.views(context.scene):
+        buttons += [(obj.name, "view:go:" + obj.name), ("Delete", "view:delete:" + obj.name)]
+    buttons.append(("Save View", "view:save:"))
+    return ("Keeps the view and the hidden tags.",), tuple(buttons)
+
+
 def _tips(context):
     import ui
 
@@ -251,6 +273,10 @@ def body(context, region, side="right"):
 
             texts = ("Pick one, then click a face.",)
             buttons = tuple((label, "material:" + label) for label in materials.BY_NAME)
+        elif name == "tags":
+            texts, buttons = _tags(context)
+        elif name == "views":
+            texts, buttons = _views(context)
         else:
             texts, buttons = _info(context) if name == "info" else _tips(context)
     size = 11 * s
@@ -361,6 +387,21 @@ def _icon(section, rect, color):
             left, low = x + (index % 2) * 8 * s - 7 * s, y - (index // 2) * 8 * s
             _rounded((left, low, left + 6 * s, low + 6 * s), materials.BY_NAME[label][0] + (1.0,), s)
         return
+    if section == "tags":
+        # A luggage label.
+        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        shader.uniform_float("color", color)
+        outline = ((-7, -5), (2, -5), (7, 0), (2, 5), (-7, 5))
+        points = [(x + px * s, y + py * s) for px, py in outline]
+        batch_for_shader(shader, "LINE_LOOP", {"pos": points}).draw(shader)
+        _rounded((x + 1 * s, y - 1 * s, x + 3 * s, y + 1 * s), color, s)
+        return
+    if section == "views":
+        # A camera.
+        _rounded((x - 7 * s, y - 5 * s, x + 7 * s, y + 4 * s), color, 2 * s)
+        _rounded((x - 3 * s, y + 3 * s, x + 2 * s, y + 6 * s), color, s)
+        _rounded((x - 3 * s, y - 3 * s, x + 3 * s, y + 2 * s), _GROUND[:3] + (1.0,), 3 * s)
+        return
     if section == "tips":
         blf.size(0, 15 * s)
         width, height = blf.dimensions(0, "?")
@@ -402,7 +443,8 @@ def _draw_side(context, region, side, active):
     for row in rows:
         _text(*row)
     for label, op, button in buttons:
-        ground = _MARK if op == active else _HOVER if op == _hot else (1.0, 1.0, 1.0, 0.9)
+        shown_tag = op.startswith("tag:toggle:") and label not in str(context.scene.get("oform_hidden_tags", "")).split("\n")
+        ground = _MARK if op == active or shown_tag else _HOVER if op == _hot else (1.0, 1.0, 1.0, 0.9)
         _floating(button, ground, 4)
         blf.size(0, 11 * s)
         if side == "left":
@@ -456,6 +498,19 @@ def _run(op):
     """Press a pane's button."""
     import tools
 
+    if op.startswith(("tag:", "view:")):
+        kind, action, name = op.split(":", 2)
+        call = getattr(bpy.ops.oform, kind + "_" + action)
+        try:
+            if action == "new":
+                call("INVOKE_DEFAULT")
+            elif action == "save":
+                call("EXEC_DEFAULT", True)
+            else:
+                call("EXEC_DEFAULT", True, name=name)
+        except RuntimeError:
+            pass
+        return
     if op.startswith("material:"):
         import materials
 

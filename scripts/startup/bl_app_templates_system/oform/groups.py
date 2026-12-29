@@ -274,7 +274,7 @@ def selectable(context):
     """The groups and components that can be picked from where editing is now."""
     current = context_object(context, create=False)
     return [obj for obj in context.view_layer.objects
-            if obj is not None and obj != current and is_container(obj) and not obj.hide_get()]
+            if obj is not None and obj != current and is_container(obj) and obj.visible_get()]
 
 
 def mark_selected(context):
@@ -404,7 +404,7 @@ def pick_container(context, mouse):
     current = context_object(context)
     deps = context.evaluated_depsgraph_get()
     for obj in context.scene.objects:
-        if obj.type != "MESH" or not is_container(obj) or obj == current:
+        if obj.type != "MESH" or not is_container(obj) or obj == current or not obj.visible_get():
             continue
         eval_obj = obj.evaluated_get(deps)
         try:

@@ -273,9 +273,14 @@ def apply_theme(context):
 
     view = getattr(theme, "view_3d", None)
     if view is not None:
-        _paint(view, "wire", _unit(colors["muted"]))
-        _paint(view, "wire_edit", _unit(colors["ink"]))
-        _paint(view, "vertex", _unit(colors["ink"]))
+        # Thin grey lines that sit with the model's colours, and no dots at the corners.
+        line = (132, 130, 126)
+        _paint(view, "wire", _unit(line))
+        _paint(view, "wire_edit", _unit(line))
+        _paint(view, "vertex", _unit(line))
+        for name in ("edge_width", "vertex_size"):
+            if hasattr(view, name):
+                setattr(view, name, 1)
         _paint(view, "vertex_select", _unit(colors["select"]))
         _paint(view, "edge_select", _unit(colors["select"]))
         face_fill = colors["canvas"]

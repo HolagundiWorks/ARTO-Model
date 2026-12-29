@@ -404,6 +404,7 @@ def copy_selection(context):
                 "mesh": obj.data if share else (obj.data.copy() if obj.data else None),
                 "share": share,
                 "definition": obj.get(groups.PROP_DEF, ""),
+                "tag": obj.get("oform_tag", ""),
             }
         )
         if editing and not share:
@@ -442,6 +443,7 @@ def paste_in_place(context):
         # A pasted copy is a group or component, so it can be picked, moved and entered.
         groups._tag(obj, groups.KIND_COMPONENT if entry.get("share") else groups.KIND_GROUP,
                     entry.get("definition", ""))
+        obj["oform_tag"] = entry.get("tag", "")
         created.append(obj)
     groups.set_entities(context, created)
     return True, "Pasted in place ({})".format(len(created))

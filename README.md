@@ -97,6 +97,8 @@ Prints `OFORM_SELFTEST_OK` on success.
 video and sound libraries, developer Python packages, sculpt brushes and effect node groups (about 250 MB, from 720 MB).
 The code for sculpting, rendering and animation is still compiled into the program; it has no menu, tool or key.
 
+Developed by Holagundi Works · [office@hcworks.in](mailto:office@hcworks.in) · Made in Hosapete 🇮🇳
+
 ## License and attribution
 
 ARTO Model is open source. As a modified Blender distribution it remains under the **GNU GPL, version 2 or later** (`GPL-2.0-or-later`). That is verified from `COPYING`, `doc/license/GPL-license.txt`, and source SPDX headers — not invented for branding.

@@ -5,6 +5,7 @@
 """Commands on edges and faces: intersect, weld into curves, make faces and erase stray lines."""
 
 import bmesh
+from mathutils import Vector
 import bpy
 from mathutils.bvhtree import BVHTree
 
@@ -46,6 +47,31 @@ def weld(bm):
     return len(edges)
 
 
+def mark_curve(bm, points, closed=False, tol=1e-4):
+    """Weld the lines just drawn along these points into one curve, as SketchUp does with arcs and circles."""
+    points = [Vector(point) for point in points]
+    if closed and points:
+        points.append(points[0])
+    # Adding a layer moves the mesh data, so it comes before anything is held.
+    if bm.edges.layers.int.get(CURVE) is None:
+        bm.edges.layers.int.new(CURVE)
+    layer = bm.edges.layers.int.get(CURVE)
+
+    def on(co, a, b):
+        along = b - a
+        if along.length_squared < 1e-12:
+            return False
+        fac = max(0.0, min(1.0, (co - a).dot(along) / along.length_squared))
+        return (a + along * fac - co).length <= tol
+
+    drawn = [edge for edge in bm.edges
+             if any(on(edge.verts[0].co, a, b) and on(edge.verts[1].co, a, b) for a, b in zip(points, points[1:]))]
+    if len(drawn) > 1:
+        number = 1 + max((edge[layer] for edge in bm.edges), default=0)
+        for edge in drawn:
+            edge[layer] = number
+
+
 def explode_curve(bm):
     layer = bm.edges.layers.int.get(CURVE)
     if layer is None:
@@ -61,7 +87,16 @@ def curve_of(bm, edge):
     layer = bm.edges.layers.int.get(CURVE)
     if layer is None or not edge[layer]:
         return [edge]
-    return [other for other in bm.edges if other[layer] == edge[layer]]
+    # Only the joined run: a copy made by Move or Push/Pull carries the same number but is its own curve.
+    number = edge[layer]
+    found, queue = {edge}, [edge]
+    for current in queue:
+        for vert in current.verts:
+            for other in vert.link_edges:
+                if other not in found and other[layer] == number:
+                    found.add(other)
+                    queue.append(other)
+    return queue
 
 
 def make_faces(bm):

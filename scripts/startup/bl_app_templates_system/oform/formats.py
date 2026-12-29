@@ -105,6 +105,12 @@ def _circle(center, radius, segments, start=0.0, sweep=None):
     return points
 
 
+class _Face(list):
+    """A face's corners, and the sides of it that the file marks as not to be shown."""
+
+    hidden = ()
+
+
 def _entity_geometry(entity):
     """Return (loops, faces) in metres-as-file-units."""
     kind = entity["kind"]
@@ -153,9 +159,13 @@ def _entity_geometry(entity):
                 continue
             corners.append((_num(entity, code_x), _num(entity, code_y), _num(entity, code_z)))
         if len(corners) >= 3:
+            flags = int(_num(entity, 70))
+            sides = [(corners[i], corners[(i + 1) % len(corners)]) for i in range(len(corners))]
             if len(corners) == 4 and corners[2] == corners[3]:
                 corners = corners[:3]
-            faces.append(corners)
+            face = _Face(corners)
+            face.hidden = [side for i, side in enumerate(sides) if flags & (1 << i)]
+            faces.append(face)
     return loops, faces
 
 
@@ -350,6 +360,11 @@ def _drawing_object(context, path, loops, faces):
                 bm.faces.new(unique)
             except ValueError:
                 pass
+        for start, end in getattr(face, "hidden", ()):
+            edge = bm.edges.get((vert(start), vert(end))) if vert(start) != vert(end) else None
+            if edge is not None:
+                edge.smooth = True
+                edge.hide = True
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -368,28 +383,46 @@ def export_dxf(context, path):
         bm = bmesh.new()
         bm.from_mesh(obj.data)
         bm.transform(obj.matrix_world)
-        faces = [face for face in bm.faces]
+        faces = list(bm.faces)
         if faces:
+            # A 3DFACE has at most four corners: larger faces go as triangles, their inner sides marked
+            # invisible.
+            bm.normal_update()
+            triangles = {}
+            if any(len(face.verts) > 4 for face in faces):
+                for loops in bm.calc_loop_triangles():
+                    triangles.setdefault(loops[0].face, []).append([loop.vert for loop in loops])
             for face in faces:
-                coords = [vert.co.copy() for vert in face.verts]
-                if len(coords) < 3:
-                    continue
-                if len(coords) == 3:
-                    coords.append(coords[-1])
-                coords = coords[:4]
-                lines.extend(["0", "3DFACE", "8", "0"])
-                for code, coord in zip((10, 11, 12, 13), coords):
-                    lines.extend(
-                        [
-                            str(code),
-                            "{:.6f}".format(coord.x),
-                            str(code + 10),
-                            "{:.6f}".format(coord.y),
-                            str(code + 20),
-                            "{:.6f}".format(coord.z),
-                        ]
-                    )
-                count += 1
+                if len(face.verts) <= 4:
+                    pieces = [(list(face.verts), 0)]
+                else:
+                    pieces = []
+                    for verts in triangles.get(face, []):
+                        outline = {frozenset(edge.verts) for edge in face.edges}
+                        flags = sum(bit for bit, i, j in ((1, 0, 1), (2, 1, 2), (8, 2, 0))
+                                    if frozenset((verts[i], verts[j])) not in outline)
+                        pieces.append((verts, flags))
+                for verts, flags in pieces:
+                    coords = [vert.co.copy() for vert in verts]
+                    if len(coords) < 3:
+                        continue
+                    if len(coords) == 3:
+                        coords.append(coords[-1])
+                    lines.extend(["0", "3DFACE", "8", "0"])
+                    for code, coord in zip((10, 11, 12, 13), coords):
+                        lines.extend(
+                            [
+                                str(code),
+                                "{:.6f}".format(coord.x),
+                                str(code + 10),
+                                "{:.6f}".format(coord.y),
+                                str(code + 20),
+                                "{:.6f}".format(coord.z),
+                            ]
+                        )
+                    if flags:
+                        lines.extend(["70", str(flags)])
+                    count += 1
         else:
             for edge in bm.edges:
                 a, b = (vert.co for vert in edge.verts)

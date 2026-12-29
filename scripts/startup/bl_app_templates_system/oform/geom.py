@@ -866,7 +866,7 @@ def add_polygon(bm, points, tol=TOL):
             cleaned.append(vert)
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1]:
         cleaned.pop()
-    if len(cleaned) < 3:
+    if len(cleaned) < 3 or len(set(cleaned)) != len(cleaned):
         _ensure(bm)
         return None
     try:
@@ -893,6 +893,8 @@ def add_segment(bm, a, b, tol=TOL):
     # Break the new line where it crosses lines already there.
     stops = [0.0, 1.0]
     for edge in list(bm.edges):
+        if _is_guide(bm, edge):
+            continue
         hit = _cross(pa, pb, edge.verts[0].co, edge.verts[1].co, tol)
         if hit is not None:
             fac, point = hit
@@ -942,7 +944,7 @@ def _split_edges_at(bm, point, tol):
     _ensure(bm)
 
 
-def _loop_back(edge, normal, tol):
+def _loop_back(edge, normal, tol, guides=None):
     """The shortest way round from one end of an edge to the other, in the plane of this normal."""
     start, goal = edge.verts[1], edge.verts[0]
     origin = goal.co
@@ -950,7 +952,7 @@ def _loop_back(edge, normal, tol):
     queue = [start]
     for vert in queue:
         for link in vert.link_edges:
-            if link == edge or len(link.link_faces) >= 2:
+            if link == edge or len(link.link_faces) >= 2 or (guides is not None and link[guides]):
                 continue
             other = link.other_vert(vert)
             if other in came or abs((other.co - origin).dot(normal)) > tol * 10:
@@ -984,7 +986,7 @@ def _faces_from_loops(bm, edge, tol):
     for normal in normals:
         if not edge.is_valid:
             return
-        path = _loop_back(edge, normal, tol)
+        path = _loop_back(edge, normal, tol, bm.edges.layers.int.get("oform_guide"))
         if path is None or len(path) < 3 or bm.faces.get(path) is not None:
             continue
         points = [vert.co.copy() for vert in path]
@@ -1572,6 +1574,11 @@ def add_polyline(bm, points, close=False, tol=TOL):
     return created
 
 
+def _is_guide(bm, edge):
+    layer = bm.edges.layers.int.get("oform_guide")
+    return layer is not None and bool(edge[layer])
+
+
 def _guide_layer(bm):
     layer = bm.edges.layers.int.get("oform_guide")
     if layer is None:
@@ -1589,10 +1596,12 @@ def add_guide(bm, a, b, extend=10.0, tol=TOL):
     direction.normalize()
     start = p0 - direction * extend
     end = p1 + direction * extend
-    edge = add_segment(bm, start, end, tol=tol)
-    if edge is not None:
-        layer = _guide_layer(bm)
-        edge[layer] = 1
+    # Adding the layer moves the mesh data, so it comes before anything is held.
+    layer = _guide_layer(bm)
+    # A guide is not a line of the model: it has points of its own and cuts nothing.
+    edge = bm.edges.new((bm.verts.new(start), bm.verts.new(end)))
+    edge[layer] = 1
+    _ensure(bm)
     return edge
 
 
@@ -1863,14 +1872,18 @@ def offset_face(bm, face, distance):
     made = [bm.verts.new(point) for point in points]
     if distance > 0:
         bm.faces.remove(face)
+    band = []
     for i in range(count):
         j = (i + 1) % count
         ring = (verts[i], verts[j], made[j], made[i]) if distance > 0 else (made[i], made[j], verts[j], verts[i])
-        _new_face(bm, ring, normal)
+        band.append(_new_face(bm, ring, normal))
     if distance > 0:
         inner = _new_face(bm, made, normal)
     else:
         inner = face
+    _ensure(bm)
+    # The band is one surface, so the lines across its corners are not shown.
+    _soften_bridge_edges(bm, [item for item in band if item is not None], verts, made)
     _ensure(bm)
     _select_only_face(bm, inner)
     return inner

@@ -13,6 +13,8 @@ Uses the Boolean modifier (applied) because the lite build does not ship
 
 from __future__ import annotations
 
+from bisect import bisect_left
+
 import bmesh
 from mathutils import Matrix
 
@@ -39,6 +41,45 @@ def object_is_solid(obj):
     ok = is_solid(bm)
     bm.free()
     return ok
+
+
+# The solver goes wrong where the two solids have faces in one plane, as walls on one floor or an
+# opening cut flush do. The second solid is grown by this much for the solve, then the points are
+# put back.
+_CLEARANCE = 1e-4
+
+
+def _grown(mesh):
+    """A copy of a closed mesh with every face moved out by the clearance."""
+    copy = mesh.copy()
+    bm = bmesh.new()
+    bm.from_mesh(copy)
+    bm.normal_update()
+    out = _CLEARANCE if bm.calc_volume(signed=True) >= 0.0 else -_CLEARANCE
+    moved = [(vert, vert.co + vert.normal * vert.calc_shell_factor() * out) for vert in bm.verts]
+    for vert, co in moved:
+        vert.co = co
+    bm.to_mesh(copy)
+    bm.free()
+    return copy
+
+
+def _snap_back(mesh, points):
+    """Put coordinates that the clearance moved back onto those of the operands."""
+    axes = [sorted({point[axis] for point in points}) for axis in range(3)]
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for vert in bm.verts:
+        for axis, values in enumerate(axes):
+            at = bisect_left(values, vert.co[axis])
+            near = min(values[max(at - 1, 0):at + 1], key=lambda value: abs(value - vert.co[axis]))
+            if abs(near - vert.co[axis]) <= _CLEARANCE * 4:
+                vert.co[axis] = near
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=_CLEARANCE)
+    bmesh.ops.dissolve_degenerate(bm, edges=list(bm.edges), dist=_CLEARANCE)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
 
 
 def boolean_objects(context, obj_a, obj_b, operation):
@@ -82,7 +123,14 @@ def boolean_objects(context, obj_a, obj_b, operation):
     prev_active = context.view_layer.objects.active
     prev_selected = [obj for obj in context.selected_objects]
     prev_mode = context.mode
+    # The operands' points, in the first solid's own space, to put the result back on.
+    into = obj_a.matrix_world.inverted() @ obj_b.matrix_world
+    points = [vert.co.copy() for vert in obj_a.data.vertices]
+    points += [into @ vert.co for vert in obj_b.data.vertices]
+    other = obj_b.data
+    cutter = _grown(other)
     try:
+        obj_b.data = cutter
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         for obj in list(context.selected_objects):
@@ -105,6 +153,8 @@ def boolean_objects(context, obj_a, obj_b, operation):
         if before_faces > 0 and len(obj_a.data.polygons) == 0:
             raise RuntimeError("Boolean produced an empty mesh")
     except Exception as exc:
+        obj_b.data = other
+        bpy.data.meshes.remove(cutter)
         try:
             if "OFormBoolean" in obj_a.modifiers:
                 obj_a.modifiers.remove(obj_a.modifiers["OFormBoolean"])
@@ -118,18 +168,24 @@ def boolean_objects(context, obj_a, obj_b, operation):
         _restore_object_context(context, prev_active, prev_selected, prev_mode)
         return False, "Boolean failed: " + str(exc)
 
+    obj_b.data = other
+    bpy.data.meshes.remove(cutter)
+    _snap_back(obj_a.data, points)
+    if operation == "INTERSECT" and not object_is_solid(obj_a):
+        check = bmesh.new()
+        check.from_mesh(obj_a.data)
+        empty = abs(check.calc_volume(signed=True)) < 1e-6 or len(check.faces) < 4
+        check.free()
+        if empty:
+            damaged = obj_a.data
+            obj_a.data = backup
+            if damaged.users == 0:
+                bpy.data.meshes.remove(damaged)
+            _restore_object_context(context, prev_active, prev_selected, prev_mode)
+            return False, "The solids do not overlap"
     # Success: drop the unused backup copy.
     if backup.users == 0:
         bpy.data.meshes.remove(backup)
-    # Clean micro-gaps left by the float solver.
-    try:
-        bm = bmesh.new()
-        bm.from_mesh(obj_a.data)
-        bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=1e-5)
-        bm.to_mesh(obj_a.data)
-        bm.free()
-    except Exception:
-        pass
     obj_a.data.update()
     _restore_object_context(context, prev_active, prev_selected, prev_mode)
     if not object_is_solid(obj_a):

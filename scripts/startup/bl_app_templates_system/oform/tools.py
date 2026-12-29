@@ -552,7 +552,11 @@ class _Tool:
             "TRACKPADZOOM",
         }:
             return {"PASS_THROUGH"}
-        if event.ctrl and not event.alt and event.type in {"Z", "S", "N", "O"} and event.value == "PRESS":
+        # Ctrl+N is File > New, not Blender's list of templates.
+        if event.ctrl and not event.alt and not event.shift and event.type == "N" and event.value == "PRESS":
+            bpy.ops.wm.read_homefile("INVOKE_DEFAULT")
+            return {"RUNNING_MODAL"}
+        if event.ctrl and not event.alt and event.type in {"Z", "S", "O"} and event.value == "PRESS":
             return {"PASS_THROUGH"}
         # SketchUp's other Ctrl keys. Blender's mesh keys would win over the keymap, so run them here.
         if event.ctrl and not event.alt and not event.shift and event.type in _CTRL_COMMANDS and event.value == "PRESS":
@@ -819,6 +823,7 @@ class OFORM_OT_circle(Operator):
         _obj, bm = _edit(context)
         pts = geom.circle_points(self.center, self.radius, self.normal, self.segments)
         geom.add_polygon(bm, pts)
+        linework.mark_curve(bm, pts, closed=True)
         _commit(_obj)
         return {"FINISHED"}
 
@@ -839,6 +844,7 @@ class OFORM_OT_arc(Operator):
         if len(pts) >= 2:
             for p0, p1 in zip(pts, pts[1:]):
                 geom.add_segment(bm, p0, p1)
+            linework.mark_curve(bm, pts)
         _commit(_obj)
         return {"FINISHED"}
 
@@ -892,6 +898,7 @@ class OFORM_OT_polygon(Operator):
         _obj, bm = _edit(context)
         pts = geom.polygon_points(self.center, self.radius, self.normal, self.sides)
         geom.add_polygon(bm, pts)
+        linework.mark_curve(bm, pts, closed=True)
         _commit(_obj)
         return {"FINISHED"}
 
@@ -910,6 +917,7 @@ class OFORM_OT_freehand(Operator):
             return {"CANCELLED"}
         _obj, bm = _edit(context)
         geom.add_polyline(bm, pts, close=False)
+        linework.mark_curve(bm, pts)
         _commit(_obj)
         return {"FINISHED"}
 
@@ -1026,7 +1034,8 @@ class OFORM_OT_erase(Operator):
         bm.edges.ensure_lookup_table()
         edges = []
         if 0 <= self.edge_index < len(bm.edges):
-            edges.append(bm.edges[self.edge_index])
+            # Erasing any part of a curve takes the whole curve.
+            edges.extend(linework.curve_of(bm, bm.edges[self.edge_index]))
         else:
             edges = [edge for edge in bm.edges if edge.select]
         geom.erase_edges(bm, edges)
@@ -2139,6 +2148,9 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
                 distance = _parse_length(self._buf, context)
             except ValueError:
                 return {"RUNNING_MODAL"}
+            # As in SketchUp, a typed length goes the way the mouse was moved; a minus reverses it.
+            if self._distance(context, event) < 0.0:
+                distance = -distance
             _do(
                 bpy.ops.oform.push_pull,
                 distance=distance,
@@ -2157,6 +2169,8 @@ class OFORM_OT_tool_push_pull(Operator, _Tool):
                 distance = _parse_length(self._buf, context)
             except ValueError:
                 return {"RUNNING_MODAL"}
+            if self._done < 0.0:
+                distance = -distance
             _do(bpy.ops.oform.push_pull, distance=distance - self._done, face_index=-1, copy=False)
             poweruser.set_last_push_pull(distance)
             self._done = distance

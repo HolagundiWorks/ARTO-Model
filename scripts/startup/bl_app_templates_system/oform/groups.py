@@ -147,6 +147,7 @@ def extract_selection_to_object(context, *, kind, name_prefix, definition="", li
     """Cut the current edit selection into a new Group/Component object."""
     parent = context_object(context)
     if parent.mode != "EDIT":
+        context.view_layer.objects.active = parent
         bpy.ops.object.mode_set(mode="EDIT")
     bm = bmesh.from_edit_mesh(parent.data)
     geom = _selected_geom(bm)

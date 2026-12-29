@@ -50,12 +50,11 @@ def _mesh_triangles(obj):
     """World-space verts + triangle index triples."""
     mesh = obj.data
     if obj.mode == "EDIT":
-        bm = bmesh.from_edit_mesh(mesh)
-        own = False
+        # A copy: triangulating the edit mesh itself would cut up the model on screen.
+        bm = bmesh.from_edit_mesh(mesh).copy()
     else:
         bm = bmesh.new()
         bm.from_mesh(mesh)
-        own = True
     try:
         bm.faces.ensure_lookup_table()
         bmesh.ops.triangulate(bm, faces=bm.faces[:])
@@ -69,8 +68,7 @@ def _mesh_triangles(obj):
                 faces.append(tuple(ids))
         return verts, faces
     finally:
-        if own:
-            bm.free()
+        bm.free()
 
 
 def export_ifc(context, filepath: str) -> tuple[bool, str]:
@@ -86,16 +84,16 @@ def export_ifc(context, filepath: str) -> tuple[bool, str]:
         for obj in scene.objects
         if obj.type == "MESH" and obj.name != "Model" and len(obj.data.polygons) > 0
     ]
-    # Include Model only if it has geometry and is tagged (or always skip empty root).
+    # Loose geometry, drawn but not grouped, is part of the model too.
     root = scene.objects.get("Model")
-    if root is not None and root.type == "MESH" and len(root.data.polygons) > 0:
-        if props.ifc_class_of(root) or classify.suggest_class(root) != taxonomy.DEFAULT_ELEMENT:
-            if root not in products:
-                products.insert(0, root)
+    if root is not None and root.type == "MESH":
+        if root.mode == "EDIT":
+            root.update_from_editmode()
+        if len(root.data.polygons) > 0:
+            products.insert(0, root)
 
     if not products:
-        # Still allow empty spatial export for pipeline tests — tag nothing.
-        pass
+        return False, "No faces to export"
 
     spf = _Spf()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")

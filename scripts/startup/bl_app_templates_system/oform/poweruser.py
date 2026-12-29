@@ -396,6 +396,9 @@ def copy_selection(context):
         editing = obj.mode == "EDIT"
         if editing:
             obj.update_from_editmode()
+            # With nothing picked in what is being drawn, there is nothing of it to copy.
+            if not any(vert.select for vert in obj.data.vertices):
+                continue
         share = groups.kind_of(obj) == "component"
         entries.append(
             {
@@ -407,6 +410,8 @@ def copy_selection(context):
         )
         if editing and not share:
             _keep_selected(entries[-1]["mesh"])
+    if not entries:
+        return False, "Select something to copy"
     _CLIPBOARD = entries
     return True, "Copied {}".format(len(entries))
 
@@ -418,6 +423,12 @@ def paste_in_place(context):
 
     if not _CLIPBOARD:
         return False, "Clipboard empty — Copy first"
+    try:
+        for entry in _CLIPBOARD:
+            entry["mesh"] and entry["mesh"].name
+    except ReferenceError:
+        # Undo, New and Open take the copied data away.
+        return False, "Clipboard empty — Copy again"
     created = []
     for entry in _CLIPBOARD:
         mesh = entry["mesh"]

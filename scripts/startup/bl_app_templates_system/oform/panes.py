@@ -193,6 +193,8 @@ def _info(context):
     second = groups.get_second(context)
     if second is not None:
         lines.append("2 solids selected; with " + second.name)
+    elif len(groups.get_entities(context)) > 2:
+        lines.append("{} groups selected".format(len(groups.get_entities(context))))
     if entity is not None:
         lines += ["Entity: " + entity.name, "Kind: " + groups.kind_of(entity)]
         if entity.type == "MESH":

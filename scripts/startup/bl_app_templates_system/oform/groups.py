@@ -26,6 +26,8 @@ STACK_PROP = "oform_context_stack"
 
 def _tag(obj, kind, definition=""):
     obj[PROP_KIND] = kind
+    # A group or component is drawn with its edges, like the model around it.
+    obj.show_wire = kind != KIND_ROOT
     if definition:
         obj[PROP_DEF] = definition
     elif PROP_DEF in obj:
@@ -231,29 +233,57 @@ def set_entity(context, obj):
     mark_selected(context)
 
 
-def add_entity(context, obj):
-    """Shift+click: a second group, for the Solid Tools. The first stays the one that is kept."""
-    first = get_entity(context)
-    if first is None or first == obj:
-        set_entity(context, obj)
-        return
-    context.scene["oform_second"] = obj.name
+def set_entities(context, objects):
+    """Select any number of groups and components. The first is the one the Solid Tools keep."""
+    names = [obj.name for obj in objects]
+    context.scene["oform_entity"] = names[0] if names else ""
+    context.scene["oform_second"] = "\n".join(names[1:])
     mark_selected(context)
 
 
+def get_entities(context):
+    """Every selected group and component, the first one first."""
+    first = get_entity(context)
+    if first is None:
+        return []
+    found = [first]
+    for name in str(context.scene.get("oform_second", "")).split("\n"):
+        obj = context.scene.objects.get(name) if name else None
+        if obj is not None and is_container(obj) and obj not in found:
+            found.append(obj)
+    return found
+
+
+def add_entity(context, obj):
+    """Shift+click: add a group to the selection, or take it out if it is already in."""
+    chosen = get_entities(context)
+    if obj in chosen:
+        chosen.remove(obj)
+    else:
+        chosen.append(obj)
+    set_entities(context, chosen)
+
+
 def get_second(context):
-    obj = context.scene.objects.get(context.scene.get("oform_second", "") or "")
-    if obj is None or not is_container(obj) or get_entity(context) is None:
-        return None
-    return obj
+    """The other solid, when exactly two are selected."""
+    chosen = get_entities(context)
+    return chosen[1] if len(chosen) == 2 else None
+
+
+def selectable(context):
+    """The groups and components that can be picked from where editing is now."""
+    current = context_object(context, create=False)
+    return [obj for obj in context.view_layer.objects
+            if obj is not None and obj != current and is_container(obj) and not obj.hide_get()]
 
 
 def mark_selected(context):
     """Outline the selected groups."""
-    chosen = (get_entity(context), get_second(context))
+    chosen = get_entities(context)
     current = context_object(context, create=False)
     for obj in context.view_layer.objects:
         if obj is not None and obj != current and is_container(obj):
+            obj.show_wire = True  # for files saved before groups showed their edges
             obj.select_set(obj in chosen)
 
 

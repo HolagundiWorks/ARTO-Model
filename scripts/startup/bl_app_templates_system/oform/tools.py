@@ -1049,20 +1049,22 @@ class OFORM_OT_delete_selection(Operator):
     bl_options = {"UNDO"}
 
     def execute(self, context):
-        entity = groups.get_entity(context)
-        if entity is not None and groups.is_container(entity):
-            name = entity.name
-            # Never delete the root Model workspace object via Delete.
+        chosen = groups.get_entities(context)
+        if chosen:
+            # The root Model workspace object is never deleted this way.
             root = groups.ensure_root(context)
-            if entity == root:
+            names = [entity.name for entity in chosen if entity != root]
+            if not names:
                 self.report({"WARNING"}, "Cannot delete the root Model")
                 return {"CANCELLED"}
             groups.set_entity(context, None)
-            try:
-                bpy.data.objects.remove(entity, do_unlink=True)
-            except ReferenceError:
-                return {"CANCELLED"}
-            _status(context, "Deleted " + name)
+            for name in names:
+                bpy.data.objects.remove(bpy.data.objects[name], do_unlink=True)
+            if context.mode == "EDIT_MESH":
+                obj, bm = _edit(context)
+                if geom.delete_selected(bm):
+                    _commit(obj)
+            _status(context, "Deleted " + (names[0] if len(names) == 1 else "{} groups".format(len(names))))
             return {"FINISHED"}
 
         # Selected mesh objects other than the active edit context.
@@ -1091,6 +1093,47 @@ class OFORM_OT_delete_selection(Operator):
         return {"CANCELLED"}
 
 
+def _has_selection(context):
+    """Whether lines or faces of what is being edited are selected."""
+    if context.mode != "EDIT_MESH":
+        return False
+    return any(vert.select for vert in bmesh.from_edit_mesh(context.edit_object.data).verts)
+
+
+def _transform_many(context, chosen, step, copy):
+    """Move, turn or scale several groups, with the selected lines and faces, as one."""
+    scene = context.scene
+    names = [obj.name for obj in chosen]
+    if context.mode == "EDIT_MESH":
+        obj, bm = _edit(context)
+        if any(vert.select for vert in bm.verts):
+            if copy:
+                geom.duplicate_selected(bm)
+            moved = geom.selected_verts(bm)
+            local = obj.matrix_world.inverted() @ step @ obj.matrix_world
+            for vert in moved:
+                vert.co = local @ vert.co
+            geom.autofold(bm, moved)
+            geom._ensure(bm)
+            _commit(obj)
+    if copy:
+        clones = []
+        for name in names:
+            source = scene.objects[name]
+            clone = source.copy()
+            if groups.kind_of(source) != groups.KIND_COMPONENT:
+                clone.data = source.data.copy()
+            scene.collection.objects.link(clone)
+            clone.matrix_world = step @ source.matrix_world
+            clones.append(clone)
+        context.view_layer.update()
+        groups.set_entities(context, clones)
+    else:
+        for name in names:
+            target = scene.objects[name]
+            target.matrix_world = step @ target.matrix_world
+
+
 class OFORM_OT_move(Operator):
     bl_idname = "oform.move"
     bl_label = "Move"
@@ -1100,7 +1143,13 @@ class OFORM_OT_move(Operator):
     copy: BoolProperty(default=False)
 
     def execute(self, context):
+        chosen = groups.get_entities(context)
         entity = groups.get_entity(context)
+        if len(chosen) > 1 or (chosen and _has_selection(context)):
+            step = Matrix.Translation(Vector(self.delta))
+            _transform_many(context, chosen, step, self.copy)
+            poweruser.clear_array()
+            return {"FINISHED"}
         if entity is not None:
             delta = Vector(self.delta)
             if self.copy:
@@ -1158,7 +1207,9 @@ class OFORM_OT_move(Operator):
             _status(context, "Copied mesh — type 5x or 3/ for array")
         else:
             poweruser.clear_array()
-        geom.translate_verts(geom.selected_verts(bm), self.delta)
+        moved = geom.selected_verts(bm)
+        geom.translate_verts(moved, self.delta)
+        geom.autofold(bm, moved)
         geom._ensure(bm)
         _commit(_obj)
         return {"FINISHED"}
@@ -1185,6 +1236,11 @@ class OFORM_OT_rotate(Operator):
             @ Matrix.Rotation(self.angle, 4, axis.normalized())
             @ Matrix.Translation(-center)
         )
+        chosen = groups.get_entities(context)
+        if len(chosen) > 1 or (chosen and _has_selection(context)):
+            _transform_many(context, chosen, rot, self.copy)
+            poweruser.clear_array()
+            return {"FINISHED"}
         if entity is not None:
             if self.copy:
                 base_matrix = entity.matrix_world.copy()
@@ -1219,7 +1275,9 @@ class OFORM_OT_rotate(Operator):
         _obj, bm = _edit(context)
         if self.copy:
             geom.duplicate_selected(bm)
-        geom.rotate_verts(geom.selected_verts(bm), self.center, self.axis, self.angle)
+        moved = geom.selected_verts(bm)
+        geom.rotate_verts(moved, self.center, self.axis, self.angle)
+        geom.autofold(bm, moved)
         geom._ensure(bm)
         _commit(_obj)
         return {"FINISHED"}
@@ -1235,6 +1293,7 @@ class OFORM_OT_scale(Operator):
     axis_name: StringProperty(default="")
 
     def execute(self, context):
+        chosen = groups.get_entities(context)
         entity = groups.get_entity(context)
         if entity is not None:
             center = Vector(self.center)
@@ -1251,11 +1310,16 @@ class OFORM_OT_scale(Operator):
                 @ Matrix.Diagonal(scale_vec.to_4d())
                 @ Matrix.Translation(-center)
             )
-            entity.matrix_world = scl @ entity.matrix_world
+            if len(chosen) > 1 or _has_selection(context):
+                _transform_many(context, chosen, scl, False)
+            else:
+                entity.matrix_world = scl @ entity.matrix_world
             return {"FINISHED"}
         _obj, bm = _edit(context)
         axis = self.axis_name or None
-        geom.scale_verts(geom.selected_verts(bm), self.center, self.factor, axis)
+        moved = geom.selected_verts(bm)
+        geom.scale_verts(moved, self.center, self.factor, axis)
+        geom.autofold(bm, moved)
         geom._ensure(bm)
         _commit(_obj)
         return {"FINISHED"}
@@ -1317,18 +1381,19 @@ class OFORM_OT_explode(Operator):
     bl_options = {"UNDO"}
 
     def execute(self, context):
-        entity = groups.get_entity(context)
-        if entity is None:
+        chosen = groups.get_entities(context)
+        if not chosen:
             active = context.view_layer.objects.active
             if groups.is_container(active):
-                entity = active
-        if entity is None:
+                chosen = [active]
+        if not chosen:
             self.report({"WARNING"}, "Select a group or component")
             return {"CANCELLED"}
-        name = entity.name
-        if not groups.explode(context, entity):
+        names = [entity.name for entity in chosen]
+        done = [name for name in names if groups.explode(context, bpy.data.objects[name])]
+        if not done:
             return {"CANCELLED"}
-        _status(context, "Exploded " + name)
+        _status(context, "Exploded " + (done[0] if len(done) == 1 else "{} groups".format(len(done))))
         return {"FINISHED"}
 
 
@@ -1681,6 +1746,7 @@ class OFORM_OT_select_all(Operator):
 
     def execute(self, context):
         _select(context, "SELECT")
+        groups.set_entities(context, groups.selectable(context))
         return {"FINISHED"}
 
 
@@ -1691,6 +1757,7 @@ class OFORM_OT_deselect_all(Operator):
 
     def execute(self, context):
         _select(context, "DESELECT")
+        groups.set_entity(context, None)
         return {"FINISHED"}
 
 
@@ -2524,7 +2591,8 @@ class OFORM_OT_tool_select(Operator, _Tool):
                 self._apply_selection(context, end, count, extend)
             else:
                 self._clicks.reset()
-                groups.set_entity(context, None)
+                if not extend:
+                    groups.set_entity(context, None)
                 obj, bm = _edit(context)
                 _box_select(context, bm, start, end, extend)
                 _commit(obj)
@@ -3007,7 +3075,7 @@ class OFORM_OT_tool_protractor(Operator, _Tool):
                     _commit(_obj)
                 self._points.clear()
                 set_preview([])
-                _status(context, "Click the protractor center (X)")
+                _status(context, "Angle {:.2f} deg. Click the next center".format(angle))
             return {"RUNNING_MODAL"}
         if len(self._points) == 1:
             set_preview([self._points[0], snap.co])
@@ -3243,12 +3311,12 @@ class _FakeEvent:
 def _ghost(context, bm, change, guide):
     """Preview what is selected as it would be after ``change``, with what stays joined to it."""
     strokes = [guide]
-    entity = groups.get_entity(context)
-    if entity is not None:
+    chosen = groups.get_entities(context)
+    for entity in chosen:
         to_edit = context.edit_object.matrix_world.inverted() @ entity.matrix_world
         points = [change(to_edit @ vert.co) for vert in entity.data.vertices]
         strokes += [[points[a], points[b]] for a, b in (edge.vertices for edge in entity.data.edges[:3000])]
-    else:
+    if not chosen or any(vert.select for vert in bm.verts):
         moving = {vert for vert in bm.verts if vert.select}
         for edge in bm.edges:
             if len(strokes) > 3000:
@@ -3336,8 +3404,8 @@ def _box_groups(context, start, end, extend):
             hit = x0 <= lo_x and hi_x <= x1 and y0 <= lo_y and hi_y <= y1
         if hit:
             taken.append(obj)
-    for index, obj in enumerate(taken[:2]):
-        (groups.add_entity if index or extend else groups.set_entity)(context, obj)
+    before = groups.get_entities(context) if extend else []
+    groups.set_entities(context, before + [obj for obj in taken if obj not in before])
 
 
 def _signed_angle(center, reference, dest, axis):

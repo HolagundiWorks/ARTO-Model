@@ -1933,6 +1933,24 @@ def translate_verts(verts, delta):
             vert.co += offset
 
 
+def autofold(bm, moved):
+    """SketchUp's autofold: a face pulled out of flat is split into flat faces by fold lines."""
+    moved = {vert for vert in moved if vert.is_valid}
+    bm.normal_update()
+    bent = []
+    for face in {face for vert in moved for face in vert.link_faces}:
+        if len(face.verts) < 4:
+            continue
+        face.normal_update()
+        center = face.calc_center_median()
+        if any(abs((vert.co - center).dot(face.normal)) > 1e-4 for vert in face.verts):
+            bent.append(face)
+    if bent:
+        bmesh.ops.connect_verts_nonplanar(bm, angle_limit=1e-3, faces=bent)
+        bm.normal_update()
+    return len(bent)
+
+
 def duplicate_selected(bm):
     geom = [v for v in bm.verts if v.select]
     geom += [e for e in bm.edges if e.select]

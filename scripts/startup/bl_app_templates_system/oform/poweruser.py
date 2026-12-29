@@ -384,10 +384,7 @@ def copy_selection(context):
     import groups
 
     selected = [obj for obj in context.selected_objects if obj.type == "MESH"]
-    if not selected:
-        entity = groups.get_entity(context)
-        if entity is not None:
-            selected = [entity]
+    selected += [obj for obj in groups.get_entities(context) if obj not in selected]
     if not selected:
         return False, "Select a group, component, or mesh to copy"
     entries = []
@@ -406,6 +403,7 @@ def copy_selection(context):
                 "matrix": obj.matrix_world.copy(),
                 "mesh": obj.data if share else (obj.data.copy() if obj.data else None),
                 "share": share,
+                "definition": obj.get(groups.PROP_DEF, ""),
             }
         )
         if editing and not share:
@@ -441,13 +439,11 @@ def paste_in_place(context):
         obj = bpy.data.objects.new(entry["name"] + "_copy", data)
         context.scene.collection.objects.link(obj)
         obj.matrix_world = entry["matrix"].copy()
+        # A pasted copy is a group or component, so it can be picked, moved and entered.
+        groups._tag(obj, groups.KIND_COMPONENT if entry.get("share") else groups.KIND_GROUP,
+                    entry.get("definition", ""))
         created.append(obj)
-    for obj in context.selected_objects:
-        obj.select_set(False)
-    for obj in created:
-        obj.select_set(True)
-    if created:
-        context.view_layer.objects.active = created[-1]
+    groups.set_entities(context, created)
     return True, "Pasted in place ({})".format(len(created))
 
 
